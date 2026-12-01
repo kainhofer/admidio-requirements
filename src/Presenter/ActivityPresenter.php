@@ -492,7 +492,9 @@ class ActivityPresenter extends RequirementsPresenter
             });
             // A column that only repeats the heading of its group is left out while the table is
             // grouped by it. A date group is a year, quarter or month, so the day stays in its column.
-            const admReqGroupColumns = { period: "period", requirement: "requirement", provider: "provider" };
+            // The requirement column stays: it holds the parts of the requirement, in the rows and in
+            // the heading.
+            const admReqGroupColumns = { period: "period", provider: "provider" };
             function admReqShown(key) {
                 return admReqHidden.indexOf(key) < 0 && admReqGroupColumns[$("#adm_req_group").val()] !== key;
             }
@@ -513,6 +515,7 @@ class ActivityPresenter extends RequirementsPresenter
                     }
                 });
                 const creditsAt = shown.indexOf("credits");
+                const requirementAt = shown.indexOf("requirement");
                 // The total takes the classes of the Credits cells, and with them their alignment.
                 const creditsClass = creditsAt > 0
                     ? ($(api.column("credits:name").nodes()).first().attr("class") || "") : "";
@@ -525,7 +528,15 @@ class ActivityPresenter extends RequirementsPresenter
                     last = row.group;
                     const heading = $("<tr class=\"admidio-group-heading fw-bold\"></tr>");
                     const action = row.groupAction ? " <span class=\"ms-2 fw-normal\">" + row.groupAction + "</span>" : "";
-                    if (creditsAt > 0) {
+                    if (requirementAt > 0 && requirementAt === creditsAt - 1 && row.groupRequirement) {
+                        // The requirements of the group in their column, their parts beneath them.
+                        heading.append($("<td></td>").attr("colspan", requirementAt).html(row.group + action));
+                        heading.append($("<td></td>").html(row.groupRequirement));
+                        heading.append($("<td></td>").addClass(creditsClass).html(row.groupCredits));
+                        if (shown.length - creditsAt - 1 > 0) {
+                            heading.append($("<td></td>").attr("colspan", shown.length - creditsAt - 1));
+                        }
+                    } else if (creditsAt > 0) {
                         heading.append($("<td></td>").attr("colspan", creditsAt).html(row.group + action));
                         heading.append($("<td></td>").addClass(creditsClass).html(row.groupTotal));
                         if (shown.length - creditsAt - 1 > 0) {
@@ -744,10 +755,12 @@ class ActivityPresenter extends RequirementsPresenter
                 $label = $this->groupLabel($row, $groupBy, $filters['granularity'], $filter['type'] === null, $notSet);
                 $requirement = self::requirementName($row);
                 $groupTotals[$label][$requirement] = self::addToTotal($groupTotals[$label][$requirement] ?? array(), $row);
+                $groupTotals[$label][$requirement]['name'] = (string) $row['rqt_name'];
                 foreach ($allParts[$row['rqa_id'] . '|' . $row['rqt_id'] . '|' . $row['rac_period_reference']] ?? array() as $part) {
                     $partName = self::requirementName($part);
                     $groupTotals[$label][$requirement]['parts'][$partName] =
                         self::addToTotal($groupTotals[$label][$requirement]['parts'][$partName] ?? array(), $part);
+                    $groupTotals[$label][$requirement]['parts'][$partName]['name'] = (string) $part['rqt_name'];
                 }
             }
             $result['rows'] = array_slice($result['rows'], max(0, $start), $length > 0 ? $length : null);
@@ -781,25 +794,33 @@ class ActivityPresenter extends RequirementsPresenter
             }
 
             // Each part is a second line in the requirement and credits cells, in the order of the requirements.
-            $requirementCell = $requirement === '' ? '' : '<span title="' . SecurityUtils::encodeHTML((string) $row['rqt_name'])
-                . '">' . SecurityUtils::encodeHTML($requirement) . '</span>';
+            $requirementCell = $requirement === '' ? '' : self::requirementLabel($requirement, (string) $row['rqt_name']);
             $creditsCell = $row['rac_id'] === null ? '' : self::creditsCell($row['rac_credits_claimed'], $row['rac_credits_accepted']);
             if ($row['rac_id'] !== null) {
                 $partKey = $row['rqa_id'] . '|' . $row['rqt_id'] . '|' . $row['rac_period_reference'];
                 foreach ($partsByParent[$partKey] ?? array() as $part) {
-                    $partName = (string) $part['rqt_short_name'] !== '' ? $part['rqt_short_name'] : $part['rqt_name'];
-                    $requirementCell .= '<div class="small text-body-secondary ps-3"><i class="bi bi-arrow-return-right"></i> <span title="'
-                        . SecurityUtils::encodeHTML((string) $part['rqt_name']) . '">' . SecurityUtils::encodeHTML($partName) . '</span></div>';
-                    $creditsCell .= '<div class="small text-body-secondary">'
-                        . self::creditsCell($part['rac_credits_claimed'], $part['rac_credits_accepted']) . '</div>';
+                    [$partRequirement, $partCredits] = self::partLines(
+                        self::requirementName($part),
+                        (string) $part['rqt_name'],
+                        self::creditsCell($part['rac_credits_claimed'], $part['rac_credits_accepted'])
+                    );
+                    $requirementCell .= $partRequirement;
+                    $creditsCell .= $partCredits;
                 }
             }
 
             $group = '';
             $groupTotal = '';
+            $groupRequirement = '';
+            $groupCredits = '';
             if ($groupBy !== '') {
                 $group = $this->groupLabel($row, $groupBy, $filters['granularity'], $filter['type'] === null, $notSet);
                 $groupTotal = self::groupTotal($groupTotals[$group] ?? array());
+                // The heading names the requirements of its group in that column and lays out their
+                // parts as the rows below it do, their totals beside them in the Credits column.
+                if (($groupTotals[$group] ?? array()) !== array()) {
+                    [$groupRequirement, $groupCredits] = self::groupCells($groupTotals[$group]);
+                }
             }
 
             // The confirmation is shown as HTML, the text around the title is markup of its own,
@@ -852,6 +873,8 @@ class ActivityPresenter extends RequirementsPresenter
                 'DT_RowId' => $rowId,
                 'group' => $group,
                 'groupTotal' => $groupTotal,
+                'groupRequirement' => $groupRequirement,
+                'groupCredits' => $groupCredits,
                 'groupAction' => $groupBy === 'period' ? $this->periodReviewAction($row) : '',
                 'period' => SecurityUtils::encodeHTML($periodText),
                 'date' => SecurityUtils::encodeHTML($date),
@@ -1058,6 +1081,56 @@ class ActivityPresenter extends RequirementsPresenter
         }
         // With parts, each requirement needs lines of its own; without, one line reads best.
         return $withParts ? '<div>' . implode('</div><div>', $blocks) . '</div>' : implode(' &middot; ', $blocks);
+    }
+
+    /**
+     * The requirement and credits cells of the heading of a group: each requirement of the group
+     * and its total, then each of its parts with its total, on lines of their own, as in the rows
+     * of its activities. The lines of both cells match, so a total stands beside its requirement.
+     *
+     * @param array<string,array{name:string,claimed:float,credited:float,parts?:array<string,array{name:string,claimed:float,credited:float}>}> $totals
+     * @return array{0:string,1:string}
+     */
+    private static function groupCells(array $totals): array
+    {
+        $requirementCell = '';
+        $creditsCell = '';
+        foreach ($totals as $requirement => $total) {
+            $requirementCell .= '<div>' . self::requirementLabel((string) $requirement, $total['name']) . '</div>';
+            $creditsCell .= '<div>' . self::creditsCell($total['claimed'], $total['credited']) . '</div>';
+            foreach ($total['parts'] ?? array() as $partName => $part) {
+                [$partRequirement, $partCredits] = self::partLines(
+                    (string) $partName,
+                    $part['name'],
+                    self::creditsCell($part['claimed'], $part['credited']),
+                    ' fw-normal'
+                );
+                $requirementCell .= $partRequirement;
+                $creditsCell .= $partCredits;
+            }
+        }
+        return array($requirementCell, $creditsCell);
+    }
+
+    /** A requirement by its short name, with its full name as the tooltip. */
+    private static function requirementLabel(string $shortName, string $name): string
+    {
+        return '<span title="' . SecurityUtils::encodeHTML($name) . '">' . SecurityUtils::encodeHTML($shortName) . '</span>';
+    }
+
+    /**
+     * The lines a part of a requirement adds to the requirement cell and to the credits cell.
+     *
+     * @param string $credits the credits as HTML, from creditsCell()
+     * @return array{0:string,1:string}
+     */
+    private static function partLines(string $shortName, string $name, string $credits, string $class = ''): array
+    {
+        return array(
+            '<div class="small text-body-secondary ps-3' . $class . '"><i class="bi bi-arrow-return-right"></i> '
+                . self::requirementLabel($shortName, $name) . '</div>',
+            '<div class="small text-body-secondary' . $class . '">' . $credits . '</div>'
+        );
     }
 
     /**
