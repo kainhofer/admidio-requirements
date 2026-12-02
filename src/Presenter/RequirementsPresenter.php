@@ -57,19 +57,23 @@ abstract class RequirementsPresenter extends PagePresenter
     /**
      * The page-functions menu entry that opens the plugin's panel of the preferences page. It is
      * for administrators only, because the panel holds the settings of the whole organization.
+     *
+     * @param string $id the ID of the entry, so that it can be the entry of a menu and in it as well
+     * @param string $parentMenuItemId the menu entry it is a part of, if any
      */
-    protected function addSettingsMenuItem(): void
+    protected function addSettingsMenuItem(string $id = 'menu_item_requirements_settings', string $parentMenuItemId = ''): void
     {
         global $gL10n;
 
         $this->addPageFunctionsMenuItem(
-            'menu_item_requirements_settings',
+            $id,
             $gL10n->get('PLG_REQUIREMENTS_SETTINGS'),
             SecurityUtils::encodeUrl(
                 ADMIDIO_URL . FOLDER_MODULES . '/preferences.php',
                 array('panel' => PluginPanel::normalizeId(RequirementsPlugin::ID))
             ),
-            'bi-gear'
+            'bi-gear',
+            $parentMenuItemId
         );
     }
 

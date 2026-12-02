@@ -341,34 +341,35 @@ class ActivityPresenter extends RequirementsPresenter
         $this->assignSmartyVariable('providerOptions', $providerOptions);
         $this->assignSmartyVariable('searchPlaceholder', $gL10n->get('PLG_REQUIREMENTS_SEARCH_ACTIVITIES'));
 
-        $this->addPageFunctionsMenuItem(
-            'menu_item_requirements_activity_add',
-            $gL10n->get('SYS_CREATE_VAR', array($gL10n->get('PLG_REQUIREMENTS_ACTIVITY'))),
-            $this->pageUrl('index.php', array('mode' => 'edit')),
-            'bi-plus-circle-fill'
-        );
-
+        // Creating and importing share one button: it creates an activity, its menu offers both.
+        // A core that has no split buttons shows it as a menu alone, whose first entry is the button's.
+        $addLabel = $gL10n->get('SYS_CREATE_VAR', array($gL10n->get('PLG_REQUIREMENTS_ACTIVITY')));
+        $addUrl = $this->pageUrl('index.php', array('mode' => 'edit'));
+        $this->addPageFunctionsMenuItem('menu_item_requirements_activity_add', $addLabel, $addUrl, 'bi-plus-circle-fill');
+        $this->addPageFunctionsMenuItem('menu_item_requirements_activity_create', $addLabel, $addUrl,
+            'bi-plus-circle-fill', 'menu_item_requirements_activity_add');
         // A member may import their own activities; the import assigns them server-side (§12).
-        $this->addPageFunctionsMenuItem(
-            'menu_item_requirements_import',
-            $gL10n->get('PLG_REQUIREMENTS_IMPORT'),
-            $this->pageUrl('import.php'),
-            'bi-upload'
-        );
-        $this->addPageFunctionsMenuItem(
-            'menu_item_requirements_rules',
-            $gL10n->get('PLG_REQUIREMENTS_NAME'),
-            $this->pageUrl('rules.php'),
-            'bi-list-check'
-        );
+        $this->addPageFunctionsMenuItem('menu_item_requirements_import', $gL10n->get('PLG_REQUIREMENTS_IMPORT'),
+            $this->pageUrl('import.php'), 'bi-upload', 'menu_item_requirements_activity_add');
+
         if (ReviewPresenter::mayOpen()) {
             $this->addPageFunctionsMenuItem('menu_item_requirements_review',
                 $gL10n->get('PLG_REQUIREMENTS_REVIEW'), $this->pageUrl('review.php'), 'bi-clipboard-data');
         }
+        // The setup of the plugin in one button: the settings, and in its menu the requirements and
+        // the providers as well. A member only reads the requirements, so they keep a button of their own.
         if ($isAdmin) {
-            $this->addPageFunctionsMenuItem('menu_item_requirements_providers',
-                $gL10n->get('PLG_REQUIREMENTS_PROVIDERS'), $this->pageUrl('providers.php'), 'bi-shop');
             $this->addSettingsMenuItem();
+            $this->addSettingsMenuItem('menu_item_requirements_settings_open', 'menu_item_requirements_settings');
+            $parent = 'menu_item_requirements_settings';
+        } else {
+            $parent = '';
+        }
+        $this->addPageFunctionsMenuItem('menu_item_requirements_rules', $gL10n->get('PLG_REQUIREMENTS_NAME'),
+            $this->pageUrl('rules.php'), 'bi-list-check', $parent);
+        if ($isAdmin) {
+            $this->addPageFunctionsMenuItem('menu_item_requirements_providers', $gL10n->get('PLG_REQUIREMENTS_PROVIDERS'),
+                $this->pageUrl('providers.php'), 'bi-shop', 'menu_item_requirements_settings');
         }
         // Core shows the entry to whoever may read the tables: administrators all of it, a member
         // with a core that lets them read their own changes (see plugin.php) the trail of those.
