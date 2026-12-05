@@ -308,19 +308,43 @@ final class FulfilmentService
         });
     }
 
+    /**
+     * The renewal cycle of a requirement anchored on the last fulfilment, as a sentence.
+     *
+     * @param RequirementType $type The requirement whose unit and count are described.
+     * @throws Exception
+     */
     private static function renewalLabel(RequirementType $type): string
+    {
+        return self::recurringLabel(
+            (string) $type->getValue('rqt_period_unit'),
+            (int) $type->getValue('rqt_period_count')
+        );
+    }
+
+    /**
+     * "Every year, from the last fulfilment" or "Every 2 years, from the last fulfilment".
+     *
+     * One string per unit and per singular and plural, because neither the plural of a unit nor
+     * the word for "every" can be put together from parts in every language.
+     *
+     * @param string $unit The period unit: year, quarter, month or week.
+     * @param int $count How many units make one cycle; less than one counts as one.
+     * @throws Exception
+     */
+    public static function recurringLabel(string $unit, int $count): string
     {
         global $gL10n;
 
-        $count = max(1, (int) $type->getValue('rqt_period_count'));
-        $unit = $gL10n->get(match ((string) $type->getValue('rqt_period_unit')) {
-            'quarter' => 'PLG_REQUIREMENTS_PERIOD_QUARTER',
-            'month' => 'PLG_REQUIREMENTS_PERIOD_MONTH',
-            'week' => 'PLG_REQUIREMENTS_PERIOD_WEEK',
-            default => 'PLG_REQUIREMENTS_PERIOD_YEAR'
-        });
+        $count = max(1, $count);
+        $key = 'PLG_REQUIREMENTS_PERIOD_RECURRING_' . match ($unit) {
+            'quarter' => 'QUARTER',
+            'month' => 'MONTH',
+            'week' => 'WEEK',
+            default => 'YEAR'
+        };
 
-        return $gL10n->get('PLG_REQUIREMENTS_PERIOD_RECURRING', array($count . ' ' . $unit));
+        return $count === 1 ? $gL10n->get($key) : $gL10n->get($key . 'S', array($count));
     }
 
     /**

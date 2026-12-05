@@ -11,6 +11,7 @@ use Admidio\Infrastructure\Plugins\PluginRegistry;
 use Admidio\Infrastructure\Utils\SecurityUtils;
 use Admidio\UI\Presenter\PagePresenter;
 use AdmidioPlugin\Requirements\RequirementsPlugin;
+use AdmidioPlugin\Requirements\Service\FulfilmentService;
 
 /**
  * Shared base for the requirements plugin pages. It resolves the plugin, registers the plugin
@@ -144,21 +145,13 @@ abstract class RequirementsPresenter extends PagePresenter
         );
     }
 
-    protected static function periodUnitLabel(string $unit): string
-    {
-        return match ($unit) {
-            'quarter' => 'PLG_REQUIREMENTS_PERIOD_QUARTER',
-            'month' => 'PLG_REQUIREMENTS_PERIOD_MONTH',
-            'week' => 'PLG_REQUIREMENTS_PERIOD_WEEK',
-            default => 'PLG_REQUIREMENTS_PERIOD_YEAR'
-        };
-    }
-
     /**
      * Human-readable description of a requirement type's period, e.g. "Calendar year" or
-     * "Every 2 years after the last fulfilment".
+     * "Every 2 years, from the last fulfilment".
      *
-     * @param array<string,mixed> $type
+     * @param array<string,mixed> $type The requirement type row with its period unit, count and anchor.
+     * @param Language $gL10n The language object that translates the description.
+     * @throws Exception
      */
     protected static function periodDescription(array $type, Language $gL10n): string
     {
@@ -174,8 +167,6 @@ abstract class RequirementsPresenter extends PagePresenter
             });
         }
 
-        return $gL10n->get('PLG_REQUIREMENTS_PERIOD_RECURRING', array(
-            $count . ' ' . $gL10n->get(self::periodUnitLabel($unit))
-        ));
+        return FulfilmentService::recurringLabel($unit, $count);
     }
 }

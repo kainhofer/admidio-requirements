@@ -165,7 +165,14 @@
   <string name="PLG_REQUIREMENTS_PERIOD_MONTH">Month</string>
   <string name="PLG_REQUIREMENTS_PERIOD_OF_PARENT">as the requirement above</string>
   <string name="PLG_REQUIREMENTS_PERIOD_QUARTER">Quarter</string>
-  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING">Every #VAR1#, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_MONTH">Every month, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_MONTHS">Every #VAR1# months, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_QUARTER">Every quarter, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_QUARTERS">Every #VAR1# quarters, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_WEEK">Every week, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_WEEKS">Every #VAR1# weeks, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_YEAR">Every year, from the last fulfilment</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_YEARS">Every #VAR1# years, from the last fulfilment</string>
   <string name="PLG_REQUIREMENTS_PERIOD_TO">Period to</string>
   <string name="PLG_REQUIREMENTS_PERIOD_UNIT">Period unit</string>
   <string name="PLG_REQUIREMENTS_PERIOD_WEEK">Week</string>

@@ -165,7 +165,14 @@
   <string name="PLG_REQUIREMENTS_PERIOD_MONTH">Monat</string>
   <string name="PLG_REQUIREMENTS_PERIOD_OF_PARENT">wie die Anforderung darüber</string>
   <string name="PLG_REQUIREMENTS_PERIOD_QUARTER">Quartal</string>
-  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING">Alle #VAR1#, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_MONTH">Jeden Monat, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_MONTHS">Alle #VAR1# Monate, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_QUARTER">Jedes Quartal, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_QUARTERS">Alle #VAR1# Quartale, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_WEEK">Jede Woche, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_WEEKS">Alle #VAR1# Wochen, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_YEAR">Jedes Jahr, ab der letzten Erfüllung</string>
+  <string name="PLG_REQUIREMENTS_PERIOD_RECURRING_YEARS">Alle #VAR1# Jahre, ab der letzten Erfüllung</string>
   <string name="PLG_REQUIREMENTS_PERIOD_TO">Zeitraum bis</string>
   <string name="PLG_REQUIREMENTS_PERIOD_UNIT">Zeiteinheit</string>
   <string name="PLG_REQUIREMENTS_PERIOD_WEEK">Woche</string>
