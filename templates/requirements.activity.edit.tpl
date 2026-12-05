@@ -58,7 +58,7 @@
                             {foreach $creditFields as $cf}
                                 <tr id="adm_req_credit_{$cf.typeId}" {if not $cf.shown}hidden{/if}{if $cf.isNew} data-new="1"{/if}{if $cf.parentId} data-parent="{$cf.parentId}"{/if}>
                                     {if $cf.parentId}
-                                        <td class="ps-4"><i class="bi bi-arrow-return-right text-muted"></i> {$l10n->get('PLG_REQUIREMENTS_THEREOF')}: {$cf.name nofilter}</td>
+                                        <td class="ps-4"><i class="bi bi-arrow-return-right text-muted"></i> {$l10n->get('PLG_REQUIREMENTS_THEREOF_PART', [$cf.name]) nofilter}</td>
                                         <td class="text-muted small">{$l10n->get('PLG_REQUIREMENTS_PERIOD_OF_PARENT')}</td>
                                     {else}
                                     <td class="fw-bold">{$cf.name nofilter}</td>

@@ -359,9 +359,9 @@
   <string name="PLG_REQUIREMENTS_SUBMIT">Zur Prüfung einreichen</string>
   <string name="PLG_REQUIREMENTS_SUBMIT_CONFIRM">Soll die Aktivität &quot;#VAR1#&quot; zur Prüfung eingereicht werden? Je nach Organisationseinstellung kann sie danach nicht mehr geändert werden.</string>
   <string name="PLG_REQUIREMENTS_SUB_REQUIREMENTS">Unter-Anforderungen</string>
-  <string name="PLG_REQUIREMENTS_THEREOF">Davon</string>
   <string name="PLG_REQUIREMENTS_THEREOF_EXCEEDS">Die Punkte für &quot;#VAR1#&quot; dürfen die für &quot;#VAR2#&quot; derselben Aktivität nicht übersteigen, weil sie ein Teil davon sind.</string>
   <string name="PLG_REQUIREMENTS_THEREOF_NEEDS_PARENT">Die Punkte für &quot;#VAR1#&quot; sind Teil der Punkte für &quot;#VAR2#&quot;: Erfasse diese für denselben Zeitraum derselben Aktivität ebenfalls.</string>
+  <string name="PLG_REQUIREMENTS_THEREOF_PART">Davon #VAR1#</string>
   <string name="PLG_REQUIREMENTS_TOTALS">Summen je angerechnetem Zeitraum</string>
   <string name="PLG_REQUIREMENTS_VALIDITY">Gültigkeit</string>
   <string name="PLG_REQUIREMENTS_VALID_FROM">Gültig ab</string>

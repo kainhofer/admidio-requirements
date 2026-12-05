@@ -95,7 +95,7 @@ final class ActivityExportService
             ? $number($claimed) : $number($claimed) . ' -> ' . $number($credited);
         // A part, indented under its parent. Non-breaking spaces, because HTML collapses others.
         $thereof = static fn(array $part): string => "\u{00A0}\u{00A0}\u{00A0}– "
-            . $gL10n->get('PLG_REQUIREMENTS_THEREOF') . ' ' . self::label($part);
+            . $gL10n->get('PLG_REQUIREMENTS_THEREOF_PART', array(self::label($part)));
         $statusKeys = array(
             'draft' => 'PLG_REQUIREMENTS_STATUS_DRAFT',
             'submitted' => 'PLG_REQUIREMENTS_STATUS_SUBMITTED',

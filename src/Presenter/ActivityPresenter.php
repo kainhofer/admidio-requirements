@@ -1075,7 +1075,7 @@ class ActivityPresenter extends RequirementsPresenter
             foreach ($total['parts'] ?? array() as $partName => $part) {
                 $withParts = true;
                 $block .= '<div class="small fw-normal text-body-secondary"><i class="bi bi-arrow-return-right"></i> '
-                    . SecurityUtils::encodeHTML($gL10n->get('PLG_REQUIREMENTS_THEREOF') . ' ' . $partName) . ': '
+                    . SecurityUtils::encodeHTML($gL10n->get('PLG_REQUIREMENTS_THEREOF_PART', array($partName))) . ': '
                     . self::creditsCell($part['claimed'], $part['credited']) . '</div>';
             }
             $blocks[] = $block;

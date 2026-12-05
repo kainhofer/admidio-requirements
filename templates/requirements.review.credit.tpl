@@ -4,7 +4,7 @@
 <tr class="adm-req-credit" data-credit="{$c.creditId}" data-claimed="{$c.claimedRaw}" data-status="{$c.reviewStatus}">
     <td>
         {if $label}
-            <span class="ps-3 text-body-secondary"><i class="bi bi-arrow-return-right"></i> {$l10n->get('PLG_REQUIREMENTS_THEREOF')} {$label nofilter}</span>
+            <span class="ps-3 text-body-secondary"><i class="bi bi-arrow-return-right"></i> {$l10n->get('PLG_REQUIREMENTS_THEREOF_PART', [$label]) nofilter}</span>
         {else}
             <a class="openPopup" href="javascript:void(0);" data-href="{$c.viewUrl}" data-class="modal-lg">{$c.title nofilter}</a>
             {if $c.activityStatusText}<span class="badge text-bg-secondary">{$c.activityStatusText}</span>{/if}
