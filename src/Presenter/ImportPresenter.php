@@ -144,18 +144,10 @@ class ImportPresenter extends RequirementsPresenter
         $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT'));
         $this->addBackToActivities();
 
-        $service = new ImportService($gDb);
-        $suggested = array();
-        try {
-            $suggested = $service->resolveMapping(
-                $state['rows'],
-                array(),
-                $state['firstRowHeader'],
-                $this->isAdmin()
-            );
-        } catch (\Throwable) {
-            // An incomplete file is not an error yet - the operator is here to complete it.
-        }
+        // Only the suggestions, not a validated mapping: a file that is incomplete or maps one
+        // field twice is what the operator is here to correct, and every column that was
+        // recognised should still be pre-assigned for them.
+        $suggested = ImportService::suggestMapping($state['rows'], $state['firstRowHeader'], $this->isAdmin());
 
         $columns = array('' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_COLUMN_UNUSED'));
         foreach ($this->columnLabels($state) as $index => $label) {
@@ -188,9 +180,9 @@ class ImportPresenter extends RequirementsPresenter
         $activityFields = array(
             'title' => $gL10n->get('SYS_TITLE'),
             'begin_date' => $gL10n->get('PLG_REQUIREMENTS_BEGIN_DATE'),
-            'begin_time' => $gL10n->get('SYS_START'),
-            'end_date' => $gL10n->get('SYS_END'),
-            'end_time' => $gL10n->get('SYS_END'),
+            'begin_time' => $gL10n->get('PLG_REQUIREMENTS_BEGIN_TIME'),
+            'end_date' => $gL10n->get('PLG_REQUIREMENTS_END_DATE'),
+            'end_time' => $gL10n->get('PLG_REQUIREMENTS_END_TIME'),
             'certificate_date' => $gL10n->get('PLG_REQUIREMENTS_CERTIFICATE_DATE'),
             'provider' => $gL10n->get('PLG_REQUIREMENTS_PROVIDER'),
             'location' => $gL10n->get('PLG_REQUIREMENTS_LOCATION'),
@@ -216,13 +208,19 @@ class ImportPresenter extends RequirementsPresenter
             if (!(bool) $type['rqt_active']) {
                 continue;
             }
-            $reference = strtolower(trim((string) $type['rqt_short_name']));
-            if ($reference === '') {
-                $reference = (string) (int) $type['rqt_id'];
+            // The fields are keyed by id, which the service accepts as well: a short name may hold
+            // a space or a dot, which PHP turns into an underscore in a POST field name, and the
+            // form would then refuse its own field. A header is still matched by short name.
+            $id = (string) (int) $type['rqt_id'];
+            $shortName = strtolower(trim((string) $type['rqt_short_name']));
+            foreach (array('credit_', 'period_') as $prefix) {
+                if ($shortName !== '' && isset($suggested[$prefix . $shortName])) {
+                    $suggested[$prefix . $id] ??= $suggested[$prefix . $shortName];
+                }
             }
-            $creditFields['credit_' . $reference] =
+            $creditFields['credit_' . $id] =
                 $gL10n->get('PLG_REQUIREMENTS_CREDITS_CLAIMED') . ' - ' . $type['rqt_name'];
-            $creditFields['period_' . $reference] =
+            $creditFields['period_' . $id] =
                 $gL10n->get('PLG_REQUIREMENTS_CREDITED_PERIOD') . ' - ' . $type['rqt_name'];
         }
         if ($creditFields !== array()) {

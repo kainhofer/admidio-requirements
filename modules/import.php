@@ -174,7 +174,10 @@ try {
                 $_SESSION[ImportPresenter::SESSION_KEY]['rows'],
                 $assignments,
                 $_SESSION[ImportPresenter::SESSION_KEY]['firstRowHeader'],
-                Component::isAdministrable(RequirementsPlugin::ID)
+                Component::isAdministrable(RequirementsPlugin::ID),
+                // The form offered the recognised headings already; what the operator set to
+                // "not used" there must not come back through the header.
+                false
             );
 
             echo json_encode(array('status' => 'success', 'url' => $stepUrl('preview')));
@@ -191,7 +194,8 @@ try {
                     $state['rows'],
                     $state['assignments'],
                     $state['firstRowHeader'],
-                    Component::isAdministrable(RequirementsPlugin::ID)
+                    Component::isAdministrable(RequirementsPlugin::ID),
+                    false
                 ),
                 array(
                     'firstRowHeader' => $state['firstRowHeader'],
@@ -214,7 +218,8 @@ try {
                     $state['rows'],
                     $state['assignments'],
                     $state['firstRowHeader'],
-                    Component::isAdministrable(RequirementsPlugin::ID)
+                    Component::isAdministrable(RequirementsPlugin::ID),
+                    false
                 ),
                 array(
                     'firstRowHeader' => $state['firstRowHeader'],

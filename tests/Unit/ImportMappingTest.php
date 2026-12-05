@@ -198,6 +198,51 @@ final class ImportMappingTest extends RequirementsUnitTestCase
     }
 
     /**
+     * Finding 166: a file with a login and a name holds two member identifiers. That is for the
+     * operator to resolve on the mapping form, and every recognised column must still be offered
+     * there, pre-assigned.
+     */
+    public function testSuggestionsAreMadeEvenWhenTheyConflict(): void
+    {
+        $rows = array(
+            array('user_login', 'first_name', 'last_name', 'title', 'begin_date'),
+            array('jdoe', 'Jane', 'Doe', 'First aid', '2026-03-01')
+        );
+
+        $this->assertSame(
+            array('user_login' => 0, 'first_name' => 1, 'last_name' => 2, 'title' => 3, 'begin_date' => 4),
+            ImportService::suggestMapping($rows, true, true)
+        );
+    }
+
+    /**
+     * A column the operator set to "not used" on the mapping form stays unused, even though its
+     * heading spells a field: otherwise the conflict above could not be resolved on the form.
+     */
+    public function testWithoutHeadersOnlyTheAssignmentsCount(): void
+    {
+        $rows = array(
+            array('user_login', 'first_name', 'last_name', 'title', 'begin_date'),
+            array('jdoe', 'Jane', 'Doe', 'First aid', '2026-03-01')
+        );
+
+        $mapping = $this->service->resolveMapping(
+            $rows,
+            array('first_name' => '1', 'last_name' => '2', 'title' => '3', 'begin_date' => '4'),
+            true,
+            true,
+            false
+        );
+
+        $this->assertSame(array('first_name' => 1, 'last_name' => 2, 'title' => 3, 'begin_date' => 4), $mapping);
+    }
+
+    public function testWithoutAHeaderRowNothingIsSuggested(): void
+    {
+        $this->assertSame(array(), ImportService::suggestMapping(array(array('title', 'begin_date')), false, true));
+    }
+
+    /**
      * An assignment made by hand is a different matter: there the operator asked for something they
      * do not have, and passing over it silently would hide that.
      */

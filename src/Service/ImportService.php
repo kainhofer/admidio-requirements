@@ -249,6 +249,48 @@ final class ImportService
     }
 
     /**
+     * The fields the headings of a file name by themselves, as FIELD => column index.
+     *
+     * Only suggestions: nothing is validated, so a file that misses a required column or names
+     * two member identifiers still gets every column pre-assigned that was recognised.
+     *
+     * A header is a suggestion, not an instruction, so one naming a field this actor may not use is
+     * passed over rather than turned into a refusal. A member exporting their own attendance from a
+     * course provider very plausibly gets a file with their name in it, and refusing the whole file
+     * over a column that would have been ignored anyway helps nobody. An assignment made by hand
+     * still fails in resolveMapping() - there the operator asked for something they may not have.
+     *
+     * @param array<int,array<int,mixed>> $rows The rows of the file, the header row first.
+     * @param bool $firstRowHeader Whether the first row holds the column headings; without one
+     *        nothing can be suggested.
+     * @param bool $mayAssignMembers Whether the caller may map the fields of isRestrictedField().
+     * @return array<string,int>
+     */
+    public static function suggestMapping(array $rows, bool $firstRowHeader, bool $mayAssignMembers): array
+    {
+        if (!$firstRowHeader) {
+            return array();
+        }
+
+        $headers = array();
+        foreach (self::headers($rows) as $index => $header) {
+            if ($header !== '') {
+                $headers[$header] = $index;
+            }
+        }
+
+        $suggested = array();
+        foreach ($headers as $header => $index) {
+            $field = self::canonicalField((string) $header);
+            if ($field === null || (!$mayAssignMembers && self::isRestrictedField($field))) {
+                continue;
+            }
+            $suggested[$field] ??= $index;
+        }
+        return $suggested;
+    }
+
+    /**
      * Resolve FIELD=COLUMN assignments into FIELD => column index.
      *
      * FIELD is one of the fixed names, or `credit_<REQUIREMENT>` / `period_<REQUIREMENT>` where
@@ -256,11 +298,15 @@ final class ImportService
      * header row, a column title. A header that spells a field name maps itself, so a file exported
      * for this import needs no assignments at all; an explicit assignment overrides the header.
      *
-     * @param array<int,array<int,mixed>> $rows
-     * @param array<string,string> $assignments
+     * @param array<int,array<int,mixed>> $rows The rows of the file, the header row first if there is one.
+     * @param array<string,string> $assignments FIELD => COLUMN assignments made by the operator.
+     * @param bool $firstRowHeader Whether the first row holds the column headings.
      * @param bool $mayAssignMembers whether the caller may map the fields of isRestrictedField().
      *        A header naming one is passed over when they may not; an explicit assignment to one
      *        is refused, because there the operator asked for something they do not have.
+     * @param bool $useHeaders Whether headings that spell a field name are added to the assignments.
+     *        The web wizard passes false: its form already offered them as suggestions, and a field
+     *        the operator set to "not used" must stay unused.
      * @return array<string,int>
      * @throws Exception|InvalidArgumentException
      */
@@ -268,7 +314,8 @@ final class ImportService
         array $rows,
         array $assignments = array(),
         bool $firstRowHeader = true,
-        bool $mayAssignMembers = true
+        bool $mayAssignMembers = true,
+        bool $useHeaders = true
     ): array {
         if (count($rows) === 0) {
             throw new InvalidArgumentException('The import file contains no rows.');
@@ -281,22 +328,10 @@ final class ImportService
                     $headers[$header] = $index;
                 }
             }
-
-            foreach ($headers as $header => $index) {
-                $field = self::canonicalField($header);
-                if ($field === null) {
-                    continue;
+            if ($useHeaders) {
+                foreach (self::suggestMapping($rows, true, $mayAssignMembers) as $field => $index) {
+                    $assignments[$field] ??= (string) $index;
                 }
-                // A header is a suggestion, not an instruction, so one naming a field this actor may
-                // not use is passed over rather than turned into a refusal. A member exporting their
-                // own attendance from a course provider very plausibly gets a file with their name
-                // in it, and refusing the whole file over a column that would have been ignored
-                // anyway helps nobody. An assignment made by hand still fails below - there the
-                // operator asked for something they may not have, and should be told so.
-                if (!$mayAssignMembers && self::isRestrictedField($field)) {
-                    continue;
-                }
-                $assignments[$field] ??= (string) $index;
             }
         }
 

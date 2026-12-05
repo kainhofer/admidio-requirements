@@ -85,6 +85,29 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
     }
 
     /**
+     * Finding 165: the mapping form keys a requirement's fields by its id, because a short name with
+     * a space or a dot cannot be a POST field name. The id has to reach the same requirement.
+     */
+    public function testCreditsAssignedByRequirementIdReachARequirementWithASpaceInItsShortName(): void
+    {
+        $member = $this->createMember('req_imp_by_id');
+        $type = $this->createRequirement('First aid', $member['rol_id'], 20.0, array(), array(
+            'rqt_short_name' => 'First aid'
+        ));
+        $id = (string) (int) $type->getValue('rqt_id');
+
+        $file = $this->csv(array(
+            array('user_login', 'title', 'begin_date', 'Hours'),
+            array('req_imp_by_id', 'Refresher', '2026-03-01', '8')
+        ));
+
+        $result = $this->import($file, array(), array('credit_' . $id => 'Hours'));
+
+        $this->assertSame(0, $result['summary']['error'], $this->messages($result));
+        $this->assertSame(1, $result['summary']['credits']);
+    }
+
+    /**
      * §16 asks for actual XLSX parsing rather than a CSV renamed: the reader, the date serials and
      * the worksheet handling of a real workbook are what an operator meets, and none of them are
      * exercised by a comma-separated file.
