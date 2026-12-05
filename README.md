@@ -73,15 +73,17 @@ therefore an own menu entry; its texts are available in English and German.
   files are stored below `adm_my_files/` and can only be read through the plugin, which checks the
   permission.
 * **Change history:** all tables write to Admidio's change history.
-* **Command line:** everything above is also available as `admidio requirements:…` commands:
+* **Command line:** the organisation's requirements, activities, credits, imports and reports are also
+  available as `admidio requirements:…` commands. Own requirements and own targets, and the review page
+  (requesting, sharing, answering and finishing reviews) are only available on the web:
 
   | Commands | Purpose |
   |---|---|
   | `provider-add`, `-list`, `-update`, `-delete` | providers |
-  | `activity-add`, `-list`, `-update`, `-submit`, `-delete` | activities |
-  | `credit-set`, `credit-delete` | the credited periods of an activity; `credit-set` also records a reviewer's decision |
+  | `activity-add`, `-list`, `-update`, `-submit`, `-delete` | activities; `activity-submit --review` submits one's own activity for review |
+  | `credit-set`, `credit-delete` | the credited periods of an activity; `credit-set` also records a reviewer's decision on a credit under review |
   | `file-add`, `-list`, `-remove`, `files-gc` | certificate files; `files-gc` reports orphans and deletes them with `--commit` |
-  | `requirement-add`, `-list`, `-update`, `-delete` | requirement types |
+  | `requirement-add`, `-list`, `-update`, `-delete` | requirement types, including the parent requirement and the review mode |
   | `rule-add`, `-list`, `-update`, `-delete` | role rules |
   | `report` | the coverage of a period, optionally with the contributing activities |
   | `import` | the import; it only reports what would happen unless `--commit` is given |

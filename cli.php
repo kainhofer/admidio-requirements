@@ -3,6 +3,7 @@ use Admidio\Infrastructure\Cli\CliTaskRegistry;
 use AdmidioPlugin\Requirements\Cli\RequirementsCli;
 use AdmidioPlugin\Requirements\RequirementsPlugin;
 use AdmidioPlugin\Requirements\Service\ImportService;
+use AdmidioPlugin\Requirements\Service\ReviewService;
 
 if (PHP_SAPI !== 'cli') {
     exit('This page may not be called directly!');
@@ -123,6 +124,9 @@ $requirementOptions = array(
         array('maximum', 'minimum', 'sum')),
     $opt('active', 'Whether the requirement is active.', 'BOOL', false, false, false, array('true', 'false', '1', '0')),
     $opt('sequence', 'Display sequence.', 'N'),
+    $opt('parent', 'Make it a part ("thereof") of this requirement (UUID, id or short name); empty for none.', 'REQUIREMENT'),
+    $opt('review-mode', 'How its credits are reviewed.', 'MODE', false, false, false, ReviewService::MODES),
+    $opt('review-due-days', 'Submission deadline in days after the end of a period (review mode period).', 'N'),
     $format
 );
 CliTaskRegistry::register(
@@ -290,10 +294,14 @@ CliTaskRegistry::register(
     'requirements:activity-submit',
     RequirementsPlugin::ID,
     array(RequirementsCli::class, 'activitySubmit'),
-    'Hand a draft activity over for review.',
-    'requirements:activity-submit ACTIVITY [--dry-run]',
+    'Submit a draft activity; with --review, submit its credits for review as well.',
+    'requirements:activity-submit ACTIVITY [--review [--message=TEXT]] [--dry-run]',
     array($arg('activity', 'Activity UUID or id.')),
-    array($format),
+    array(
+        $opt('review', 'Submit the credits for review, to the configured reviewers (review mode optional or approval_on_submission). Only for your own activities.', '', false, false, true),
+        $opt('message', 'Message to the reviewers, with --review.', 'TEXT'),
+        $format
+    ),
     array(),
     CliTaskRegistry::ACCESS_VISIBLE,
     true
@@ -323,7 +331,7 @@ CliTaskRegistry::register(
         $arg('claimed', 'Claimed credits.')
     ),
     array(
-        $opt('accepted', 'Accepted credits, a reviewer\'s decision; zero explicitly rejects the claim.', 'N'),
+        $opt('accepted', 'Accepted credits, a reviewer\'s decision; zero explicitly rejects the claim. Decisions need an open review of the credit you are a reviewer of (or review mode approval_queue).', 'N'),
         $opt('review-status', 'Review status of the credit, a reviewer\'s decision; derived from --accepted when omitted.', 'STATUS', false, false, false,
             array('open', 'accepted', 'partially_accepted', 'not_accepted', 'clarification')),
         $opt('review-comment', 'The reviewer\'s comment to the member.', 'TEXT'),

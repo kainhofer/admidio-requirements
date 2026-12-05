@@ -389,6 +389,14 @@ final class RequirementsCli
         return 0;
     }
 
+    /**
+     * Submit an activity: a draft becomes submitted, and with --review its credits go to the
+     * reviewers, as "Submit for review" does on the web.
+     *
+     * @param array<int,string> $arguments The activity as UUID or id.
+     * @param array<string,mixed> $options --review, --message, --format and --dry-run.
+     * @throws Exception
+     */
     public static function activitySubmit(array $arguments, array $options): int
     {
         global $gDb, $gCurrentOrgId;
@@ -403,8 +411,16 @@ final class RequirementsCli
             array((int)$gCurrentOrgId)
         ));
 
-        return self::mutate($options, function () use ($gDb, $activity): array {
-            (new ActivityService($gDb))->submit($activity);
+        $forReview = CliApplication::optionBool($options, 'review', false) === true;
+        $message = CliApplication::optionString($options, 'message', '');
+
+        return self::mutate($options, function () use ($gDb, $activity, $forReview, $message): array {
+            if ($forReview) {
+                // Moves a draft on as well, and opens the review for the configured reviewers.
+                (new ReviewService($gDb))->submitActivity($activity, 0, 0, $message);
+            } else {
+                (new ActivityService($gDb))->submit($activity);
+            }
             return self::activityRow($activity);
         });
     }
@@ -432,6 +448,13 @@ final class RequirementsCli
         });
     }
 
+    /**
+     * Create or update one credit of an activity, and optionally record a reviewer's decision on it.
+     *
+     * @param array<int,string> $arguments Activity, requirement, credited period and claimed credits.
+     * @param array<string,mixed> $options --accepted, --review-status, --review-comment, --format and --dry-run.
+     * @throws Exception|InvalidArgumentException
+     */
     public static function creditSet(array $arguments, array $options): int
     {
         global $gDb, $gCurrentOrgId;
@@ -464,12 +487,27 @@ final class RequirementsCli
         return self::mutate($options, function () use (
             $gDb, $credit, $activity, $type, $period, $claimed, $accepted, $reviewStatus, $reviewComment
         ): array {
-            (new ActivityService($gDb))->saveCredit($credit, $activity, $type, $period, $claimed);
+            $decides = $accepted !== null || $reviewStatus !== '' || $reviewComment !== null;
+            // An unchanged claim is not saved again: saving re-checks it against the decision on its
+            // parent, which a reviewer recording the decision on the part must not run into.
+            $claimChanged = $credit->isNewRecord()
+                || (float) $credit->getValue('rac_credits_claimed', 'database') !== $claimed;
+            if ($claimChanged || !$decides) {
+                (new ActivityService($gDb))->saveCredit($credit, $activity, $type, $period, $claimed);
+            }
             // A decision is the reviewer's, so it goes through the review, with its permission check.
-            if ($accepted !== null || $reviewStatus !== '' || $reviewComment !== null) {
+            if ($decides) {
                 $creditId = (int) $credit->getValue('rac_id');
+                $reviews = new ReviewService($gDb);
+                if (!$reviews->mayDecideCredit($creditId)) {
+                    throw new InvalidArgumentException(
+                        'No decision can be recorded on this credit: it is not part of an open review that'
+                        . ' you are a reviewer of. A credit is decided once its activity or period was'
+                        . ' submitted for review, or at once in the review mode approval_queue.'
+                    );
+                }
                 $stored = $credit->getValue('rac_credits_accepted', 'database');
-                (new ReviewService($gDb))->saveDecisions(array($creditId => array(
+                $reviews->saveDecisions(array($creditId => array(
                     'accepted' => $accepted ?? (($stored === null || $stored === '') ? null : (float) $stored),
                     'status' => $reviewStatus,
                     'comment' => $reviewComment ?? (string) $credit->getValue('rac_review_comment', 'database')
@@ -1063,8 +1101,17 @@ final class RequirementsCli
         );
     }
 
+    /**
+     * The output row of a requirement type.
+     *
+     * @param RequirementType $type The requirement to describe.
+     * @return array<string,mixed>
+     */
     private static function requirementRow(RequirementType $type): array
     {
+        global $gDb;
+
+        $parentId = (int) $type->getValue('rqt_parent_id');
         return array(
             'uuid' => $type->getValue('rqt_uuid'),
             'name' => $type->getValue('rqt_name'),
@@ -1073,6 +1120,9 @@ final class RequirementsCli
             'period_count' => $type->getValue('rqt_period_count'),
             'period_anchor' => $type->getValue('rqt_period_anchor'),
             'multiple_roles' => $type->getValue('rqt_multiple_roles_mode'),
+            'parent' => $parentId > 0 ? (new RequirementType($gDb, $parentId))->getValue('rqt_uuid') : null,
+            'review_mode' => $type->getValue('rqt_review_mode'),
+            'review_due_days' => (int) $type->getValue('rqt_review_due_days'),
             'active' => (bool)$type->getValue('rqt_active')
         );
     }
@@ -1105,6 +1155,13 @@ final class RequirementsCli
         );
     }
 
+    /**
+     * The fields of a requirement type the options of requirement-add and requirement-update set.
+     *
+     * @param array<string,mixed> $options The command options; only those given are returned.
+     * @return array<string,mixed>
+     * @throws Exception|InvalidArgumentException
+     */
     private static function requirementValues(array $options): array
     {
         $values = array();
@@ -1117,6 +1174,13 @@ final class RequirementsCli
         self::copyStringOption($options, 'multiple-roles', $values, 'rqt_multiple_roles_mode');
         self::copyBoolOption($options, 'active', $values, 'rqt_active');
         self::copyIntOption($options, 'sequence', $values, 'rqt_sequence');
+        self::copyStringOption($options, 'review-mode', $values, 'rqt_review_mode');
+        self::copyIntOption($options, 'review-due-days', $values, 'rqt_review_due_days');
+        if (array_key_exists('parent', $options)) {
+            // An empty value makes the requirement a top-level one again.
+            $parent = CliApplication::optionString($options, 'parent', '');
+            $values['rqt_parent_id'] = $parent === '' ? 0 : (int) self::loadRequirement($parent)->getValue('rqt_id');
+        }
         return $values;
     }
 

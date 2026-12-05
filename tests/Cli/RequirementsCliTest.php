@@ -6,11 +6,13 @@ use AdmidioPlugin\Requirements\Cli\RequirementsCli;
 use AdmidioPlugin\Requirements\Database\RequirementsTables;
 use AdmidioPlugin\Requirements\Entity\Activity;
 use AdmidioPlugin\Requirements\Entity\RequirementRoleRule;
+use AdmidioPlugin\Requirements\Entity\ActivityCredit;
 use AdmidioPlugin\Requirements\Entity\RequirementType;
 use AdmidioPlugin\Requirements\RequirementsPlugin;
 use AdmidioPlugin\Requirements\Service\ActivityService;
 use AdmidioPlugin\Requirements\Service\ActivityFileService;
 use AdmidioPlugin\Requirements\Service\RequirementTypeService;
+use AdmidioPlugin\Requirements\Service\ReviewService;
 use AdmidioPlugin\Requirements\Tests\Support\RequirementsDatabaseTestCase;
 use InvalidArgumentException;
 
@@ -328,6 +330,95 @@ trailer<</Root 1 0 R>>
                 (string) $this->reloadActivity($added[0]['uuid'])->getValue('rqa_status')
             );
         });
+    }
+
+    /**
+     * Finding 162: a sub-requirement and the review of a requirement can be set up on the command
+     * line as well.
+     */
+    public function testRequirementAddSetsTheParentAndTheReview(): void
+    {
+        $parent = $this->runCommand('requirementAdd', array('Training'), array(
+            'period-unit' => 'year', 'short-name' => 'TRN', 'review-mode' => ReviewService::MODE_PERIOD, 'review-due-days' => '30'
+        ));
+        $this->assertSame(ReviewService::MODE_PERIOD, $parent[0]['review_mode']);
+        $this->assertSame(30, $parent[0]['review_due_days']);
+
+        $part = $this->runCommand('requirementAdd', array('In person'), array('period-unit' => 'year', 'parent' => 'TRN'));
+        $this->assertSame($parent[0]['uuid'], $part[0]['parent']);
+
+        $detached = $this->runCommand('requirementUpdate', array($part[0]['uuid']), array('parent' => ''));
+        $this->assertEmpty($detached[0]['parent']);
+    }
+
+    /**
+     * Finding 169.3: --review opens the review, as "Submit for review" does on the web.
+     */
+    public function testActivitySubmitWithReviewOpensTheReview(): void
+    {
+        $this->enableReviews(array((int) $GLOBALS['gCurrentUser']->getValue('usr_id')));
+        $member = $this->createMember('req_cli_review_submit');
+        $type = $this->createRequirement('CPD', $member['rol_id'], 10.0, array(), array(
+            'rqt_review_mode' => ReviewService::MODE_APPROVAL_ON_SUBMISSION
+        ));
+        $activity = $this->createCreditedActivity($member['usr_id'], $type, '2026-03-01', 8.0);
+
+        $this->asMember($member['usr_id'], function () use ($activity): void {
+            $this->runCommand('activitySubmit', array((string) $activity->getValue('rqa_uuid')), array(
+                'review' => true, 'message' => 'Please check'
+            ));
+        });
+
+        $this->assertSame(ReviewService::CREDIT_OPEN, $this->creditStatus((int) $activity->getValue('rqa_id'), (int) $type->getValue('rqt_id')));
+    }
+
+    /**
+     * Finding 169.1: a decision on a credit nobody asked to be reviewed says why it is refused.
+     */
+    public function testADecisionOutsideAReviewIsRefusedWithTheReason(): void
+    {
+        $this->enableReviews(array((int) $GLOBALS['gCurrentUser']->getValue('usr_id')));
+        $member = $this->createMember('req_cli_no_review');
+        $type = $this->createRequirement('CPD', $member['rol_id'], 10.0, array(), array(
+            'rqt_review_mode' => ReviewService::MODE_APPROVAL_ON_SUBMISSION
+        ));
+        $activity = $this->createCreditedActivity($member['usr_id'], $type, '2026-03-01', 8.0);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('not part of an open review');
+
+        $this->runCommand('creditSet', array(
+            (string) $activity->getValue('rqa_uuid'), (string) $type->getValue('rqt_id'), '2026-03-01', '8'
+        ), array('accepted' => '8'));
+    }
+
+    /**
+     * Finding 169.2: deciding on a part whose claim did not change does not save the claim again,
+     * so it is not checked against the parent's decision.
+     */
+    public function testADecisionOnAPartLeavesItsUnchangedClaimAlone(): void
+    {
+        $this->enableReviews(array((int) $GLOBALS['gCurrentUser']->getValue('usr_id')));
+        $member = $this->createMember('req_cli_part_decision');
+        $parent = $this->createRequirement('CPD', $member['rol_id'], 10.0, array(), array(
+            'rqt_review_mode' => ReviewService::MODE_APPROVAL_QUEUE
+        ));
+        $part = $this->createRequirement('In person', $member['rol_id'], 2.0, array(), array(
+            'rqt_parent_id' => (int) $parent->getValue('rqt_id')
+        ));
+        $activity = $this->createCreditedActivity($member['usr_id'], $parent, '2026-03-01', 8.0);
+        (new ActivityService($this->getDatabase()))->saveCredit(new ActivityCredit($this->getDatabase()), $activity, $part, '2026-03-01', 8.0);
+        // The parent partially accepted, as the review page records it together with the part.
+        $this->setAccepted(new ActivityCredit(
+            $this->getDatabase(),
+            $this->creditId((int) $activity->getValue('rqa_id'), (int) $parent->getValue('rqt_id'))
+        ), 6.0);
+
+        $rows = $this->runCommand('creditSet', array(
+            (string) $activity->getValue('rqa_uuid'), (string) $part->getValue('rqt_id'), '2026-03-01', '8'
+        ), array('accepted' => '6'));
+
+        $this->assertSame(ReviewService::CREDIT_PARTIALLY_ACCEPTED, $rows[0]['review_status']);
     }
 
     public function testActivityDeleteTakesItsCreditsWithIt(): void
@@ -810,6 +901,33 @@ trailer<</Root 1 0 R>>
         $activity->readDataByUuid($uuid);
 
         return $activity;
+    }
+
+    /**
+     * The id of the credit of an activity for one requirement.
+     *
+     * @param int $activityId The activity the credit belongs to.
+     * @param int $typeId The requirement the credit counts for.
+     */
+    private function creditId(int $activityId, int $typeId): int
+    {
+        return (int) $this->getDatabase()->queryPrepared(
+            'SELECT rac_id FROM ' . RequirementsTables::activityCredits() . ' WHERE rac_activity_id = ? AND rac_requirement_type_id = ?',
+            array($activityId, $typeId)
+        )->fetchColumn();
+    }
+
+    /**
+     * The review status of the credit of an activity for one requirement.
+     *
+     * @param int $activityId The activity the credit belongs to.
+     * @param int $typeId The requirement the credit counts for.
+     */
+    private function creditStatus(int $activityId, int $typeId): ?string
+    {
+        $credit = new ActivityCredit($this->getDatabase(), $this->creditId($activityId, $typeId));
+        $status = $credit->getValue('rac_review_status', 'database');
+        return $status === '' ? null : $status;
     }
 
     private function createRequirementType(string $name): RequirementType
