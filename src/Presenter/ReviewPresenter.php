@@ -1024,7 +1024,7 @@ class ReviewPresenter extends RequirementsPresenter
         );
         foreach ($roles as $role) {
             if ($roleIds === null || in_array((int) $role['rol_id'], $roleIds, true)) {
-                $options['r' . $role['rol_id']] = $gL10n->get('SYS_ROLE') . ': ' . (string) $role['rol_name'];
+                $options['r' . $role['rol_id']] = $gL10n->get('SYS_ROLE') . ': ' . RequirementTypeService::roleName((string) $role['rol_name']);
             }
         }
 

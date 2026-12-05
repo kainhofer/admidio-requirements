@@ -419,9 +419,22 @@ final class RequirementTypeService
 
         // System roles such as the board store a translation key (INS_BOARD) as their name.
         return array_map(static function (array $rule): array {
-            $rule['role_name'] = Language::translateIfTranslationStrId((string) $rule['role_name']);
+            $rule['role_name'] = self::roleName((string) $rule['role_name']);
             return $rule;
         }, $this->db->getArrayFromSql($sql, $params));
+    }
+
+    /**
+     * The name of a role as plain text. System roles such as the board store a translation ID
+     * (INS_BOARD) as their name, and its translation is HTML ("Association&rsquo;s board"); the
+     * pages escape the name themselves, so the entity is decoded here.
+     *
+     * @param string $storedName The role name as stored in rol_name: a name or a translation ID.
+     * @throws Exception
+     */
+    public static function roleName(string $storedName): string
+    {
+        return html_entity_decode(Language::translateIfTranslationStrId($storedName), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     /**
@@ -563,7 +576,7 @@ final class RequirementTypeService
         );
 
         return array_map(static function (array $rule): array {
-            $rule['role_name'] = Language::translateIfTranslationStrId((string) $rule['role_name']);
+            $rule['role_name'] = self::roleName((string) $rule['role_name']);
             return $rule;
         }, $rules);
     }
