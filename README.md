@@ -20,7 +20,7 @@ php admidio plugin:archive requirements
 
 The tables are created when the plugin is installed (`db_scripts/install.sql`). Uninstalling removes the
 preferences, and the tables too if you choose so (`db_scripts/uninstall.sql`). The plugin has pages and
-therefore an own menu entry; its texts are available in English and German.
+therefore an own menu entry; its texts are available in English and German (both the informal and the formal form).
 
 ## What it does
 

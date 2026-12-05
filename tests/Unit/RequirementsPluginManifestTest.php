@@ -43,4 +43,26 @@ final class RequirementsPluginManifestTest extends AdmidioTestCase
         $this->assertSame('month', $proration['default'] ?? null);
         $this->assertSame(array('month', 'day', 'week'), $proration['values'] ?? null);
     }
+
+    /**
+     * The three language files have the same keys in the same order, so a German session in the du
+     * form (de) and in the Sie form (de-DE) never falls back to English, and every key built from a
+     * unit exists. Finding 170: without de-DE.xml every "Deutsch (Sie)" session got English texts.
+     */
+    public function testLanguageFilesAreComplete(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $files = array();
+        foreach (array('en', 'de', 'de-DE') as $language) {
+            preg_match_all('/<string name="([A-Z0-9_]+)"/', (string) file_get_contents($root . '/languages/' . $language . '.xml'), $matches);
+            $files[$language] = $matches[1];
+        }
+        $this->assertSame($files['en'], $files['de']);
+        $this->assertSame($files['en'], $files['de-DE']);
+
+        foreach (array('YEAR', 'QUARTER', 'MONTH', 'WEEK') as $unit) {
+            $this->assertContains('PLG_REQUIREMENTS_PERIOD_RECURRING_' . $unit, $files['en']);
+            $this->assertContains('PLG_REQUIREMENTS_PERIOD_RECURRING_' . $unit . 'S', $files['en']);
+        }
+    }
 }
