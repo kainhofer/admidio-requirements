@@ -114,7 +114,8 @@ final class FulfilmentOverviewTest extends RequirementsDatabaseTestCase
     }
 
     /**
-     * System roles store a translation key as their name; the rule list shows what it stands for.
+     * System roles store a translation key as their name; the rule list shows what it stands for,
+     * as plain text: the page escapes it, so an entity of the translation would show literally.
      */
     public function testARuleOfASystemRoleShowsTheTranslatedRoleName(): void
     {
@@ -125,7 +126,11 @@ final class FulfilmentOverviewTest extends RequirementsDatabaseTestCase
 
         $rules = (new RequirementTypeService($this->getDatabase()))->findRules((int) $type->getValue('rqt_id'));
 
-        $this->assertSame($gL10n->get('INS_BOARD'), $rules[0]['role_name']);
+        $this->assertSame(
+            html_entity_decode($gL10n->get('INS_BOARD'), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            $rules[0]['role_name']
+        );
+        $this->assertStringNotContainsString('&', $rules[0]['role_name']);
         $this->assertNotSame('INS_BOARD', $rules[0]['role_name']);
     }
 
