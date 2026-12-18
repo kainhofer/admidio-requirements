@@ -13,6 +13,8 @@ use AdmidioPlugin\Requirements\RequirementsPlugin;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PDO;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Reader\IReader;
@@ -20,6 +22,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Ods;
 use PhpOffice\PhpSpreadsheet\Reader\Xls;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Throwable;
 
 /**
@@ -164,10 +167,19 @@ final class ImportService
     /**
      * Read a supported import file into rows of cell values.
      *
-     * Formulas are deliberately **not** calculated. §12 keeps a spreadsheet formula as data, and an
-     * import that evaluated one would both change what the file says and hand an untrusted document
-     * a calculation engine.
+     * Formulas are deliberately **not** calculated: an import that evaluated one would hand an
+     * untrusted document a calculation engine. A formula cell reads as the result the spreadsheet
+     * program stored with it instead, which is what the operator saw in that program. Calculating
+     * would not even work for the common case of a formula that refers to another worksheet, since
+     * only the selected one is loaded. A CSV file has no formulas, so a cell starting with "=" stays
+     * text there.
      *
+     * @param string $filename the path of the file to read
+     * @param string $inputFormat AUTO to detect the format from the file, or one of the keys of INPUT_READERS
+     * @param string $encoding the character encoding of a CSV file, '' for UTF-8 or GUESS to detect it
+     * @param string $delimiter the field delimiter of a CSV file as a key of CSV_DELIMITERS, '' to detect it
+     * @param string $enclosure the enclosure character of a CSV file, AUTO to detect it
+     * @param string $worksheet the name or the zero-based index of the worksheet to read, '' for the active one
      * @return array<int,array<int,mixed>>
      * @throws InvalidArgumentException
      */
@@ -228,9 +240,46 @@ final class ImportService
         }
 
         $rows = $sheet->toArray(null, false, false);
+        if (!$reader instanceof Csv) {
+            $rows = $this->storedFormulaResults($sheet, $rows);
+        }
         $spreadsheet->disconnectWorksheets();
 
         return $this->assertWithinLimits($rows);
+    }
+
+    /**
+     * Replaces the text of every formula in the rows with the result the spreadsheet program stored
+     * for it when it saved the file. Nothing is calculated here.
+     *
+     * @param Worksheet $sheet the worksheet the rows were read from
+     * @param array<int,array<int,mixed>> $rows the cell values of the worksheet, with formulas as their text
+     * @return array<int,array<int,mixed>> the rows with each formula replaced by its stored result
+     * @throws InvalidArgumentException if a formula has no stored result
+     */
+    private function storedFormulaResults(Worksheet $sheet, array $rows): array
+    {
+        foreach ($sheet->getCellCollection()->getCoordinates() as $coordinate) {
+            $cell = $sheet->getCell($coordinate);
+            if ($cell->getDataType() !== DataType::TYPE_FORMULA) {
+                continue;
+            }
+
+            $result = $cell->getOldCalculatedValue();
+            if ($result === null) {
+                // Excel, LibreOffice and Google Sheets always store the result. A file written by a
+                // program that does not would otherwise import the formula text without notice.
+                throw new InvalidArgumentException(
+                    'The cell ' . $coordinate . ' of the worksheet "' . $sheet->getTitle() . '" contains a formula'
+                    . ' without a stored result. Open the file in a spreadsheet program and save it again.'
+                );
+            }
+
+            [$column, $row] = Coordinate::indexesFromString($coordinate);
+            $rows[$row - 1][$column - 1] = $result;
+        }
+
+        return $rows;
     }
 
     /**

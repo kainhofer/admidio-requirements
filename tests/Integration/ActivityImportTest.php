@@ -204,25 +204,67 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
     }
 
     /**
-     * A formula is data, not something the import evaluates: an untrusted document must not be
-     * handed a calculation engine, and what the file says is what the operator reviewed.
+     * An attendance list often fills its import sheet with formulas that point to the sheet of
+     * registrations. The import takes the result the spreadsheet program stored with each formula,
+     * which also works with only the selected worksheet loaded.
      */
-    public function testASpreadsheetFormulaIsImportedAsItsOwnText(): void
+    public function testAFormulaIsImportedAsTheResultStoredWithIt(): void
     {
         $member = $this->createMember('req_imp_formula');
         $this->createRequirement('CPD', $member['rol_id'], 20.0);
 
         $file = $this->xlsx(array(
-            'Sheet1' => array(
+            'Registrations' => array(
+                array('Seminar', 'Login'),
+                array('Practice and law', 'req_imp_formula')
+            ),
+            'Import' => array(
                 array('user_login', 'title', 'begin_date'),
-                array('req_imp_formula', '=1+1', '2026-04-01')
+                array('=Registrations!$B2', '=Registrations!$A2', '2026-04-01')
             )
         ));
 
-        $result = $this->import($file);
+        $result = $this->import($file, array(), array(), 'Import');
 
         $this->assertSame(0, $result['summary']['error'], $this->messages($result));
-        $this->assertSame('=1+1', $result['rows'][0]['title']);
+        $this->assertSame('Practice and law', $result['rows'][0]['title']);
+    }
+
+    /**
+     * The import never evaluates a formula: an untrusted document must not be handed a calculation
+     * engine. A formula saved without its result is therefore refused rather than imported as its
+     * text or calculated on the server.
+     */
+    public function testAFormulaWithoutAStoredResultIsRefused(): void
+    {
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray(array(
+            array('user_login', 'title', 'begin_date'),
+            array('req_imp_formula', '=1+1', '2026-04-01')
+        ));
+        $file = $this->reserve('xlsx');
+        $writer = new XlsxWriter($spreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->save($file);
+        $spreadsheet->disconnectWorksheets();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The cell B2 of the worksheet "Worksheet" contains a formula without a stored result.');
+
+        (new ImportService($this->getDatabase()))->readFile($file);
+    }
+
+    /**
+     * A CSV file has no formulas, so a cell that starts with "=" is text and stays so.
+     */
+    public function testACsvCellStartingWithAnEqualsSignStaysText(): void
+    {
+        $rows = (new ImportService($this->getDatabase()))->readFile($this->csv(array(
+            array('title', 'begin_date'),
+            array('=1+1', '2026-04-01')
+        )));
+
+        $this->assertSame('=1+1', $rows[1][0]);
     }
 
     /**
