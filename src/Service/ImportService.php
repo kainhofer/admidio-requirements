@@ -1326,9 +1326,15 @@ final class ImportService
     }
 
     /**
-     * A time cell as HH:MM:SS, or null when it is empty. A spreadsheet stores a time as the fraction
-     * of a day it is, which is why a bare "0.5" has to mean noon here.
+     * A time cell as HH:MM:SS, or null when it is empty.
      *
+     * A spreadsheet stores a time as the fraction of a day it is, which is why a bare "0.5" has to
+     * mean noon here. A date with a time is the day number plus that fraction, and a calculation
+     * such as a start time plus a duration can pass midnight. A cell formatted as a time shows only
+     * the fraction in both cases, so that is what is read: "1.0416666666667" is 01:00.
+     *
+     * @param string $raw the cell value: a day fraction, a date-time serial, or a time written as H:MM or H:MM:SS
+     * @param string $field the field the cell is mapped to, for the error message
      * @throws InvalidArgumentException
      */
     private function parseTime(string $raw, string $field): ?string
@@ -1337,11 +1343,13 @@ final class ImportService
             return null;
         }
 
-        if (is_numeric($raw) && (float) $raw >= 0 && (float) $raw < 1) {
-            return gmdate('H:i:s', (int) round((float) $raw * 86400));
+        if (is_numeric($raw) && (float) $raw >= 0 && (float) $raw <= self::MAX_EXCEL_SERIAL) {
+            $seconds = (int) round(fmod((float) $raw, 1.0) * 86400) % 86400;
+            return gmdate('H:i:s', $seconds);
         }
-        if (preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $raw) === 1) {
-            return strlen($raw) === 5 ? $raw . ':00' : $raw;
+        if (preg_match('/^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $raw) === 1) {
+            $parts = array_map('intval', explode(':', $raw));
+            return sprintf('%02d:%02d:%02d', $parts[0], $parts[1], $parts[2] ?? 0);
         }
 
         throw new InvalidArgumentException('The value "' . $raw . '" in "' . $field . '" is not a time.');

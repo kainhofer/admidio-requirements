@@ -205,6 +205,58 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
     }
 
     /**
+     * A time arrives as the fraction of a day a spreadsheet stores, as a date-time serial, as the
+     * result of a start time plus a duration that passes midnight, or as text. A cell formatted as a
+     * time shows only the time of day in each case, and that is what is imported.
+     */
+    public function testATimeIsReadAsTheTimeOfDayASpreadsheetShows(): void
+    {
+        $member = $this->createMember('req_imp_time');
+
+        $result = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'begin_time', 'end_time'),
+            array('req_imp_time', 'Fraction', '2026-03-01', '0.375', '0.5'),
+            array('req_imp_time', 'Past midnight', '2026-03-02', '0.9583333333333', '1.0416666666667'),
+            array('req_imp_time', 'Midnight', '2026-03-03', '0.75', '1'),
+            array('req_imp_time', 'Date and time', '2026-03-04', '46154.375', '46154.7083333333'),
+            array('req_imp_time', 'Text', '2026-03-05', '9:00', '17:30:15')
+        )));
+
+        $this->assertSame(0, $result['summary']['error'], $this->messages($result));
+        $this->assertSame(
+            array(
+                array('09:00:00', '12:00:00'),
+                array('23:00:00', '01:00:00'),
+                array('18:00:00', '00:00:00'),
+                array('09:00:00', '17:00:00'),
+                array('09:00:00', '17:30:15')
+            ),
+            $this->getDatabase()->queryPrepared(
+                'SELECT rqa_begin_time, rqa_end_time FROM ' . RequirementsTables::activities() . '
+                  WHERE rqa_user_id = ? ORDER BY rqa_begin_date',
+                array($member['usr_id'])
+            )->fetchAll(PDO::FETCH_NUM)
+        );
+    }
+
+    /**
+     * A value that is neither a number a spreadsheet stores nor a time of day is refused.
+     */
+    public function testAValueThatIsNoTimeIsReported(): void
+    {
+        $this->createMember('req_imp_badtime');
+
+        $result = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'end_time'),
+            array('req_imp_badtime', 'Late', '2026-03-01', '25:00'),
+            array('req_imp_badtime', 'Negative', '2026-03-01', '-0.5')
+        )));
+
+        $this->assertSame(array('error', 'error'), array_column($result['rows'], 'status'));
+        $this->assertStringContainsString('is not a time', $result['rows'][0]['messages'][0]);
+    }
+
+    /**
      * An attendance list often fills its import sheet with formulas that point to the sheet of
      * registrations. The import takes the result the spreadsheet program stored with each formula,
      * which also works with only the selected worksheet loaded.
