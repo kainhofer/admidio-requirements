@@ -394,7 +394,7 @@ CliTaskRegistry::register(
     'Import activities and their credits from a CSV or spreadsheet file. Reports what would happen '
         . 'unless --commit is given.',
     'requirements:import FILE --duplicates=POLICY [--map=FIELD=COLUMN]... [--user=USER] [--commit]',
-    array($arg('file', 'Path to the CSV, XLSX, XLS or ODS file.')),
+    array($arg('file', 'Path to the CSV, XLSX, XLSM, XLS or ODS file.')),
     array(
         $opt('duplicates', 'What to do with a row that repeats an existing activity. Required.',
             'POLICY', true, false, false, ImportService::DUPLICATE_POLICIES),

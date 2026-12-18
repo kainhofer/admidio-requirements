@@ -192,6 +192,17 @@ final class ImportCertificateTest extends RequirementsDatabaseTestCase
     }
 
     /**
+     * A workbook with macros (.xlsm) counts as the spreadsheet of an archive and keeps its extension,
+     * just like an .xlsx file.
+     */
+    public function testAnXlsmWorkbookIsTheSpreadsheetOfAnArchive(): void
+    {
+        $archive = $this->extract(array('attendance.xlsm' => 'x', 'a.pdf' => self::PDF));
+
+        $this->assertSame('xlsm', pathinfo($archive['spreadsheet'], PATHINFO_EXTENSION));
+    }
+
+    /**
      * A browser reads a plain `filename` as Latin-1, so the real name travels in `filename*`.
      */
     public function testTheDownloadNameSurvivesNonAsciiCharacters(): void

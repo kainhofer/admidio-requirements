@@ -137,6 +137,47 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         )->fetchColumn());
     }
 
+    /**
+     * Excel saves a workbook with macros as .xlsm, which is an XLSX file with a VBA part added. The
+     * reader takes its sheets and leaves the macros alone. The upload of the web import arrives under
+     * PHP's temporary name without an extension, so the file is also read from such a name.
+     */
+    public function testAnXlsmWorkbookWithMacrosIsImported(): void
+    {
+        $member = $this->createMember('req_imp_xlsm');
+        $type = $this->createRequirement('CPD', $member['rol_id'], 20.0);
+        $short = (string) $type->getValue('rqt_short_name');
+
+        $file = $this->xlsx(array(
+            'Attendance' => array(
+                array('user_login', 'title', 'begin_date', 'credit_' . $short),
+                array('req_imp_xlsm', 'Seminar', SpreadsheetDate::stringToExcel('2026-05-12'), 4)
+            )
+        ), 'xlsm');
+        $this->assertStringContainsString(
+            'macroEnabled',
+            (string) file_get_contents('zip://' . $file . '#[Content_Types].xml'),
+            'The test file must be a real macro-enabled workbook.'
+        );
+
+        $uploaded = $this->reserve('');
+        $uploaded = substr($uploaded, 0, -1);
+        $this->temporaryFiles[] = $uploaded;
+        copy($file, $uploaded);
+
+        $service = new ImportService($this->getDatabase());
+        $this->assertSame(
+            $service->readFile($file, 'AUTO', '', '', 'AUTO', 'Attendance'),
+            $service->readFile($uploaded, 'AUTO', '', '', 'AUTO', 'Attendance')
+        );
+
+        $result = $this->import($uploaded, array(), array(), 'Attendance');
+
+        $this->assertSame(0, $result['summary']['error'], $this->messages($result));
+        $this->assertSame('2026-05-12', $result['rows'][0]['begin']);
+        $this->assertSame(1, $result['summary']['credits']);
+    }
+
     public function testTheRequestedWorksheetIsTheOneThatIsImported(): void
     {
         $member = $this->createMember('req_imp_sheet');
@@ -748,9 +789,14 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
     }
 
     /**
-     * @param array<string,array<int,array<int,mixed>>> $sheets
+     * Writes a workbook to a temporary file.
+     *
+     * @param array<string,array<int,array<int,mixed>>> $sheets the rows of each worksheet, keyed by the worksheet name
+     * @param string $extension 'xlsx' for a plain workbook, or 'xlsm' for one that carries a VBA part like a
+     *                          workbook with macros saved by Excel
+     * @return string the path of the written file
      */
-    private function xlsx(array $sheets): string
+    private function xlsx(array $sheets, string $extension = 'xlsx'): string
     {
         $spreadsheet = new Spreadsheet();
         $spreadsheet->removeSheetByIndex(0);
@@ -767,7 +813,12 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
             }
         }
 
-        $path = $this->reserve('xlsx');
+        if ($extension === 'xlsm') {
+            // The writer only stores these bytes as xl/vbaProject.bin; nothing ever runs them.
+            $spreadsheet->setMacrosCode('not a real VBA project');
+        }
+
+        $path = $this->reserve($extension);
         (new XlsxWriter($spreadsheet))->save($path);
         $spreadsheet->disconnectWorksheets();
 

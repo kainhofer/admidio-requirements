@@ -26,7 +26,7 @@ final class ImportArchive
     public const MAX_TOTAL_BYTES = 268435456;
 
     /** The extensions the spreadsheet of an archive is recognised by. */
-    private const SPREADSHEET_EXTENSIONS = array('csv', 'xlsx', 'xls', 'ods');
+    private const SPREADSHEET_EXTENSIONS = array('csv', 'xlsx', 'xlsm', 'xls', 'ods');
 
     /** An unpacked archive older than this belongs to a wizard nobody finished. */
     private const STALE_SECONDS = 86400;

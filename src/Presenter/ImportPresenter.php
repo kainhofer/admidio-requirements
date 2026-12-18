@@ -69,6 +69,7 @@ class ImportPresenter extends RequirementsPresenter
             'allowedMimeTypes' => array(
                 '.csv',
                 '.xlsx',
+                '.xlsm',
                 '.xls',
                 '.ods',
                 '.zip',
@@ -76,6 +77,7 @@ class ImportPresenter extends RequirementsPresenter
                 'text/csv',
                 'text/plain',
                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'application/vnd.ms-excel.sheet.macroEnabled.12',
                 'application/vnd.ms-excel',
                 'application/vnd.oasis.opendocument.spreadsheet',
                 'application/zip',

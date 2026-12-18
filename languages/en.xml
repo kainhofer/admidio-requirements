@@ -72,7 +72,7 @@
   <string name="PLG_REQUIREMENTS_GROUP_BY">Group by</string>
   <string name="PLG_REQUIREMENTS_IMPORT">Import activities</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">To import certificates as well, upload a ZIP file containing the spreadsheet and the certificate files. The "certificates" column names the files of each activity, separated by semicolons - by their file name or by their path inside the ZIP file.</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">The ZIP file contains no spreadsheet (CSV, XLSX, XLS or ODS).</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">The ZIP file contains no spreadsheet (CSV, XLSX, XLSM, XLS or ODS).</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_SEVERAL_SPREADSHEETS">The ZIP file contains more than one spreadsheet. It must contain exactly one.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_TOO_LARGE">The ZIP file is too large: it may hold at most 1000 files and unpack to at most 256 MB.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNREADABLE">The ZIP file could not be read.</string>

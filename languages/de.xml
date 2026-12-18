@@ -72,7 +72,7 @@
   <string name="PLG_REQUIREMENTS_GROUP_BY">Gruppieren nach</string>
   <string name="PLG_REQUIREMENTS_IMPORT">Aktivitäten importieren</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">Um auch Nachweise zu importieren, lade eine ZIP-Datei hoch, die die Tabelle und die Nachweisdateien enthält. Die Spalte „certificates“ nennt die Dateien jeder Aktivität, getrennt durch Strichpunkte – mit ihrem Dateinamen oder mit ihrem Pfad in der ZIP-Datei.</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">Die ZIP-Datei enthält keine Tabelle (CSV, XLSX, XLS oder ODS).</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">Die ZIP-Datei enthält keine Tabelle (CSV, XLSX, XLSM, XLS oder ODS).</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_SEVERAL_SPREADSHEETS">Die ZIP-Datei enthält mehr als eine Tabelle. Sie muss genau eine enthalten.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_TOO_LARGE">Die ZIP-Datei ist zu groß: Sie darf höchstens 1000 Dateien enthalten und entpackt höchstens 256 MB groß sein.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNREADABLE">Die ZIP-Datei konnte nicht gelesen werden.</string>
