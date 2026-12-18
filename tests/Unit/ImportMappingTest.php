@@ -134,20 +134,20 @@ final class ImportMappingTest extends RequirementsUnitTestCase
     }
 
     /**
-     * §12 never selects an ambiguous user. Two identifier columns is that ambiguity in the mapping
-     * rather than in a row, so it is refused before a single row is read.
+     * Several member identifiers may be mapped: each row uses the ones it has a value for, and a
+     * row whose identifiers contradict each other is reported when the rows are analysed.
      */
-    public function testOnlyOneMemberIdentifierMayBeMapped(): void
+    public function testSeveralMemberIdentifiersMayBeMapped(): void
     {
         $rows = array(
             array('title', 'begin_date', 'user_login', 'user_uuid'),
             array('First aid', '2026-03-01', 'jdoe', 'x')
         );
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Only one member identifier');
-
-        $this->service->resolveMapping($rows);
+        $this->assertSame(
+            array('title' => 0, 'begin_date' => 1, 'user_login' => 2, 'user_uuid' => 3),
+            $this->service->resolveMapping($rows)
+        );
     }
 
     public function testAMemberNameNeedsBothHalves(): void

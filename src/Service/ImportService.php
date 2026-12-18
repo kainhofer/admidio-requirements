@@ -68,8 +68,10 @@ final class ImportService
     public const CSV_ENCLOSURES = array('AUTO', '"', "'");
 
     /**
-     * The identifier columns that say which member a row belongs to. Exactly one of them may be
-     * mapped, and only by an administrator: §12 assigns a normal user's rows server-side.
+     * The identifier columns that say which member a row belongs to. Only an administrator may map
+     * them: §12 assigns a normal user's rows server-side. Several may be mapped, because a list of
+     * attendees often has a member number for some people and only the name for others. Each row
+     * uses the identifiers it has a value for, and they must all name the same member.
      *
      * A name is the pair, not one column: "Meier" identifies nobody, and splitting a single cell on
      * a space would be the fuzzy matching REQ-DEC-008 rules out. `last_name` stands for the pair
@@ -938,34 +940,79 @@ final class ImportService
     /**
      * The member a row names, and the name to print for them.
      *
-     * @param array<int,mixed> $row
-     * @param array<string,int> $mapping
-     * @return array{0:int,1:string}
-     * @throws Exception|InvalidArgumentException
+     * Every mapped identifier the row has a value for is looked up, and all of them must find the
+     * same member. One that finds nobody, or a different member than another, makes the row an
+     * error rather than letting the other identifier win: which of two contradicting columns is
+     * right is not for the import to guess (REQ-DEC-008).
+     *
+     * @param array<int,mixed> $row the cell values of the row
+     * @param array<string,int> $mapping the column index of each mapped field
+     * @return array{0:int,1:string} the member's user id and the label the preview shows for them
+     * @throws Exception|InvalidArgumentException if the row names no member, an unknown one or several
      */
     private function resolveMember(array $row, array $mapping): array
     {
-        $field = (string) $this->mappedMemberField($mapping);
+        $fields = $this->mappedMemberFields($mapping);
+        $found = array();
+        foreach ($fields as $field) {
+            $member = $this->memberByIdentifier($row, $mapping, $field);
+            if ($member !== null) {
+                $found[$field] = $member;
+            }
+        }
 
+        if (count($found) === 0) {
+            throw new InvalidArgumentException(
+                count($fields) === 1 && $fields[0] !== 'last_name'
+                    ? 'The row has no value in the "' . $fields[0] . '" column.'
+                    : 'The row names no member: ' . implode(', ', $this->memberColumnNames($fields)) . ' are empty.'
+            );
+        }
+
+        $userIds = array_unique(array_map(static fn(array $member): int => $member[0], $found));
+        if (count($userIds) > 1) {
+            $labels = array();
+            foreach ($found as $field => $member) {
+                $labels[] = $this->memberColumnNames(array($field))[0] . ' "' . $member[1] . '"';
+            }
+            throw new InvalidArgumentException(
+                'The columns of this row name different members: ' . implode(', ', $labels) . '.'
+            );
+        }
+
+        // The name reads best in the preview; otherwise the most specific identifier is shown.
+        return $found['last_name'] ?? reset($found);
+    }
+
+    /**
+     * The member one identifier of a row names, or null when the row has no value for it.
+     *
+     * @param array<int,mixed> $row the cell values of the row
+     * @param array<string,int> $mapping the column index of each mapped field
+     * @param string $field the identifier to look up: one of MEMBER_FIELDS or a profile_ field
+     * @return array{0:int,1:string}|null the member's user id and the value that named them
+     * @throws Exception|InvalidArgumentException if the value names no member or several
+     */
+    private function memberByIdentifier(array $row, array $mapping, string $field): ?array
+    {
         if ($field === 'last_name') {
             $first = $this->cell($row, $mapping['first_name']);
             $last = $this->cell($row, $mapping['last_name']);
+            if ($first === '' && $last === '') {
+                return null;
+            }
             if ($first === '' || $last === '') {
                 throw new InvalidArgumentException('The row has no first and last name.');
             }
             return array($this->memberByName($first, $last), trim($last . ', ' . $first));
         }
-        if (str_starts_with($field, self::PROFILE_FIELD_PREFIX)) {
-            $value = $this->cell($row, $mapping[$field]);
-            if ($value === '') {
-                throw new InvalidArgumentException('The row has no value in the "' . $field . '" column.');
-            }
-            return array($this->memberByProfileField(self::profileFieldId($field), $value), $value);
-        }
 
         $value = $this->cell($row, $mapping[$field]);
         if ($value === '') {
-            throw new InvalidArgumentException('The row has no value in the "' . $field . '" column.');
+            return null;
+        }
+        if (str_starts_with($field, self::PROFILE_FIELD_PREFIX)) {
+            return array($this->memberByProfileField(self::profileFieldId($field), $value), $value);
         }
 
         $cacheKey = $field . chr(0) . $value;
@@ -994,6 +1041,20 @@ final class ImportService
         $this->assertMember($userId, $value);
 
         return array($userId, $value);
+    }
+
+    /**
+     * The column names of member identifiers as a message shows them, the name as its two halves.
+     *
+     * @param array<int,string> $fields identifiers from MEMBER_FIELDS or profile_ fields
+     * @return array<int,string> one entry per identifier
+     */
+    private function memberColumnNames(array $fields): array
+    {
+        return array_map(
+            static fn(string $field): string => $field === 'last_name' ? 'first_name/last_name' : $field,
+            $fields
+        );
     }
 
     /**
@@ -1341,11 +1402,6 @@ final class ImportService
             array_keys($mapping),
             static fn(string $field): bool => self::isMemberField($field)
         ));
-        if (count($memberFields) > 1) {
-            throw new InvalidArgumentException(
-                'Only one member identifier may be mapped, but ' . implode(' and ', $memberFields) . ' are.'
-            );
-        }
         if (isset($mapping['last_name']) !== isset($mapping['first_name'])) {
             throw new InvalidArgumentException(
                 'Identifying a member by name needs both a first_name and a last_name column.'
@@ -1413,16 +1469,36 @@ final class ImportService
     }
 
     /**
-     * @param array<string,int> $mapping
+     * The first member identifier the mapping holds, or null when it holds none.
+     *
+     * @param array<string,int> $mapping the column index of each mapped field
      */
     private function mappedMemberField(array $mapping): ?string
     {
-        foreach (array_keys($mapping) as $field) {
-            if (self::isMemberField($field)) {
-                return $field;
-            }
-        }
-        return null;
+        return $this->mappedMemberFields($mapping)[0] ?? null;
+    }
+
+    /**
+     * The member identifiers the mapping holds, the most specific first: the user's UUID, id and
+     * login, then profile fields, then the name.
+     *
+     * @param array<string,int> $mapping the column index of each mapped field
+     * @return array<int,string>
+     */
+    private function mappedMemberFields(array $mapping): array
+    {
+        $rank = static fn(string $field): int => match (true) {
+            $field === 'user_uuid' => 0,
+            $field === 'user_id' => 1,
+            $field === 'user_login' => 2,
+            $field === 'last_name' => 4,
+            default => 3
+        };
+
+        $fields = array_values(array_filter(array_keys($mapping), static fn(string $field): bool => self::isMemberField($field)));
+        usort($fields, static fn(string $a, string $b): int => $rank($a) <=> $rank($b));
+
+        return $fields;
     }
 
     /**

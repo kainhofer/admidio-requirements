@@ -93,7 +93,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATE_COLUMN">Duplicate handling for this row</string>
   <string name="PLG_REQUIREMENTS_IMPORT_FIRST_ROW_HEADER">First row contains column headings</string>
   <string name="PLG_REQUIREMENTS_IMPORT_FIRST_ROW_HEADER_HELP">With headings, columns whose heading is a known field name are assigned automatically. Without them, every column has to be assigned by hand.</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_MEMBER_DESC">Assign exactly one of these columns. A name needs both halves, and a name that several members of this organization share is reported instead of being guessed.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_MEMBER_DESC">Assign one or more of these columns. Each row uses the columns that are filled in, and if they name different members, the row is reported. A name needs both halves, and a name that several members of this organization share is reported instead of being guessed.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD">Profile field</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_COLUMN">Column with the profile field</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_HELP">Identify the member by a profile field, for example the membership number. Choose the field here and the column holding it below. A column headed profile_ followed by the internal name of the field, for example profile_membership_number, is assigned automatically.</string>

@@ -93,7 +93,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATE_COLUMN">Umgang mit Duplikaten für diese Zeile</string>
   <string name="PLG_REQUIREMENTS_IMPORT_FIRST_ROW_HEADER">Erste Zeile enthält die Spaltenüberschriften</string>
   <string name="PLG_REQUIREMENTS_IMPORT_FIRST_ROW_HEADER_HELP">Mit Überschriften werden Spalten, deren Überschrift ein bekannter Feldname ist, automatisch zugeordnet. Ohne sie muss jede Spalte von Hand zugeordnet werden.</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_MEMBER_DESC">Ordne genau eine dieser Spalten zu. Ein Name braucht beide Hälften, und ein Name, den mehrere Mitglieder dieser Organisation tragen, wird gemeldet statt geraten.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_MEMBER_DESC">Ordnen Sie eine oder mehrere dieser Spalten zu. Jede Zeile verwendet die Spalten, die ausgefüllt sind, und wenn diese verschiedene Mitglieder nennen, wird die Zeile gemeldet. Ein Name braucht beide Hälften, und ein Name, den mehrere Mitglieder dieser Organisation tragen, wird gemeldet statt geraten.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD">Profilfeld</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_COLUMN">Spalte mit dem Profilfeld</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_HELP">Das Mitglied über ein Profilfeld erkennen, zum Beispiel über die Mitgliedsnummer. Wählen Sie hier das Feld und darunter die Spalte, in der es steht. Eine Spalte mit der Überschrift profile_ und dem internen Namen des Feldes, zum Beispiel profile_membership_number, wird automatisch zugeordnet.</string>

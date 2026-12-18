@@ -9,6 +9,7 @@ use AdmidioPlugin\Requirements\Service\ProviderService;
 use AdmidioPlugin\Requirements\Service\RequirementTypeService;
 use AdmidioPlugin\Requirements\Tests\Support\RequirementsDatabaseTestCase;
 use InvalidArgumentException;
+use PDO;
 use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
@@ -775,6 +776,60 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->assertSame(array('error', 'error'), array_column($result['rows'], 'status'));
         $this->assertStringContainsString('Several members', $result['rows'][0]['messages'][0]);
         $this->assertStringContainsString('No member', $result['rows'][1]['messages'][0]);
+    }
+
+    /**
+     * An attendance list has a member number for some people and only the name for others. With
+     * both mapped, each row uses what it has.
+     */
+    public function testEachRowUsesTheMemberIdentifiersItHasAValueFor(): void
+    {
+        $numbered = $this->createMember('req_imp_multi_a');
+        $this->setProfileValue($numbered['usr_id'], 'EMAIL', 'numbered@example.local');
+        $this->nameMember($numbered['usr_id'], 'Nora', 'Numbered');
+        $named = $this->createMember('req_imp_multi_b');
+        $this->nameMember($named['usr_id'], 'Nina', 'Named');
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'profile_email', 'title', 'begin_date'),
+            array('', '', 'numbered@example.local', 'First aid', '2026-03-01'),
+            array('Nina', 'Named', '', 'First aid', '2026-03-01'),
+            array('Nora', 'Numbered', 'numbered@example.local', 'Refresher', '2026-03-02')
+        )));
+
+        $this->assertSame(0, $result['summary']['error'], $this->messages($result));
+        $owners = $this->getDatabase()->queryPrepared(
+            'SELECT rqa_user_id FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id IN (?, ?)
+              ORDER BY rqa_begin_date, rqa_user_id',
+            array($numbered['usr_id'], $named['usr_id'])
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame(
+            array_map('strval', array($numbered['usr_id'], $named['usr_id'], $numbered['usr_id'])),
+            array_map('strval', $owners)
+        );
+        $this->assertSame('Numbered, Nora', $result['rows'][2]['member']);
+    }
+
+    /**
+     * Two filled identifiers that name different members are a contradiction the import does not
+     * resolve by preferring one of them. A row without any identifier names nobody.
+     */
+    public function testIdentifiersThatNameDifferentMembersOrNobodyAreReported(): void
+    {
+        $first = $this->createMember('req_imp_conflict_a');
+        $this->setProfileValue($first['usr_id'], 'EMAIL', 'conflict@example.local');
+        $second = $this->createMember('req_imp_conflict_b');
+        $this->nameMember($second['usr_id'], 'Clara', 'Conflict');
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'profile_email', 'title', 'begin_date'),
+            array('Clara', 'Conflict', 'conflict@example.local', 'First aid', '2026-03-01'),
+            array('', '', '', 'First aid', '2026-03-01')
+        )));
+
+        $this->assertSame(array('error', 'error'), array_column($result['rows'], 'status'));
+        $this->assertStringContainsString('name different members', $result['rows'][0]['messages'][0]);
+        $this->assertStringContainsString('names no member', $result['rows'][1]['messages'][0]);
     }
 
     public function testAProfileFieldThatDoesNotExistIsRefusedWithTheMapping(): void
