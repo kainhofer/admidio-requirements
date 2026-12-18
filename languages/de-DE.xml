@@ -8,6 +8,7 @@
   <string name="PLG_REQUIREMENTS_ACTIVITY_VIEW_ONLY">Diese Aktivität wurde eingereicht und kann nicht mehr geändert werden. Eine Administratorin oder ein Administrator kann sie weiterhin korrigieren.</string>
   <string name="PLG_REQUIREMENTS_ADD_CREDIT_TYPE">Anrechnung für weitere Anforderung hinzufügen</string>
   <string name="PLG_REQUIREMENTS_ADD_ROLE_RULE">Rollenregel hinzufügen</string>
+  <string name="PLG_REQUIREMENTS_ALL_MEMBERS">Alle Mitglieder</string>
   <string name="PLG_REQUIREMENTS_ALL_PROVIDERS">Alle Anbieter</string>
   <string name="PLG_REQUIREMENTS_ALL_REQUIREMENTS">Alle Anforderungen</string>
   <string name="PLG_REQUIREMENTS_ANCHOR_CALENDAR">Kalenderzeitraum (festes Jahr/Quartal/Monat/Woche)</string>
@@ -19,7 +20,6 @@
   <string name="PLG_REQUIREMENTS_CERTIFICATE_DATE_HELP">Optionales Datum auf dem Zertifikat, z. B. das Prüfungsdatum.</string>
   <string name="PLG_REQUIREMENTS_CLEAR_FILTERS">Filter zurücksetzen</string>
   <string name="PLG_REQUIREMENTS_COLUMNS">Spalten</string>
-  <string name="PLG_REQUIREMENTS_CONTRIBUTIONS_OF">Es werden nur die Aktivitäten von #VAR1# angezeigt.</string>
   <string name="PLG_REQUIREMENTS_COVERAGE">Erfüllungsgrad</string>
   <string name="PLG_REQUIREMENTS_COVERAGE_ADDITIONAL_CREDITS">Zusätzliche Anrechnungen</string>
   <string name="PLG_REQUIREMENTS_COVERAGE_FULFILLED">Erfüllt</string>
@@ -123,6 +123,7 @@
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MODE">Mehrere Rollen</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MODE_HELP">Wie die Verpflichtungen mehrerer zutreffender Rollen für ein Mitglied kombiniert werden.</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_SUM">Summe aller Rollen-Verpflichtungen</string>
+  <string name="PLG_REQUIREMENTS_MY_ACTIVITIES">Meine Aktivitäten</string>
   <string name="PLG_REQUIREMENTS_NAME">Anforderungen</string>
   <string name="PLG_REQUIREMENTS_NEXT_DUE">Nächste Fälligkeit</string>
   <string name="PLG_REQUIREMENTS_NOT_SPECIFIED">Nicht angegeben</string>

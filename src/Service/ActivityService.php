@@ -650,6 +650,40 @@ final class ActivityService
     }
 
     /**
+     * The members who have activities in this organization, ordered by name, for an administrator
+     * to choose whose activities the list shows. Everybody here passes isKnownMember().
+     *
+     * @return array<int,array{uuid:string,name:string}> one entry per member, the name as "Last, First"
+     * @throws Exception
+     */
+    public function membersWithActivities(): array
+    {
+        global $gCurrentOrgId, $gProfileFields;
+
+        $rows = $this->db->queryPrepared(
+            'SELECT DISTINCT usr.usr_uuid, last_name.usd_value AS last_name, first_name.usd_value AS first_name
+               FROM ' . RequirementsTables::activities() . ' AS rqa
+         INNER JOIN ' . TBL_USERS . ' AS usr ON usr.usr_id = rqa.rqa_user_id
+          LEFT JOIN ' . TBL_USER_DATA . ' AS last_name
+                 ON last_name.usd_usr_id = usr.usr_id AND last_name.usd_usf_id = ?
+          LEFT JOIN ' . TBL_USER_DATA . ' AS first_name
+                 ON first_name.usd_usr_id = usr.usr_id AND first_name.usd_usf_id = ?
+              WHERE rqa.rqa_org_id = ?
+           ORDER BY last_name.usd_value, first_name.usd_value',
+            array(
+                (int) $gProfileFields->getProperty('LAST_NAME', 'usf_id'),
+                (int) $gProfileFields->getProperty('FIRST_NAME', 'usf_id'),
+                (int) $gCurrentOrgId
+            )
+        )->fetchAll(\PDO::FETCH_ASSOC);
+
+        return array_map(static fn(array $row): array => array(
+            'uuid' => (string) $row['usr_uuid'],
+            'name' => trim($row['last_name'] . ', ' . $row['first_name'], ', ')
+        ), $rows);
+    }
+
+    /**
      * The credit rows of one activity, keyed by requirement type id.
      *
      * @return array<int,array<string,mixed>>

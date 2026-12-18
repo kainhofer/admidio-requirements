@@ -8,6 +8,7 @@
   <string name="PLG_REQUIREMENTS_ACTIVITY_VIEW_ONLY">This activity has been submitted and can no longer be changed. An administrator can still correct it.</string>
   <string name="PLG_REQUIREMENTS_ADD_CREDIT_TYPE">Add credit for another requirement</string>
   <string name="PLG_REQUIREMENTS_ADD_ROLE_RULE">Add role rule</string>
+  <string name="PLG_REQUIREMENTS_ALL_MEMBERS">All members</string>
   <string name="PLG_REQUIREMENTS_ALL_PROVIDERS">All providers</string>
   <string name="PLG_REQUIREMENTS_ALL_REQUIREMENTS">All requirements</string>
   <string name="PLG_REQUIREMENTS_ANCHOR_CALENDAR">Calendar period (fixed year/quarter/month/week)</string>
@@ -19,7 +20,6 @@
   <string name="PLG_REQUIREMENTS_CERTIFICATE_DATE_HELP">Optional date shown on the certificate, for example the examination date.</string>
   <string name="PLG_REQUIREMENTS_CLEAR_FILTERS">Clear filters</string>
   <string name="PLG_REQUIREMENTS_COLUMNS">Columns</string>
-  <string name="PLG_REQUIREMENTS_CONTRIBUTIONS_OF">Only the activities of #VAR1# are shown.</string>
   <string name="PLG_REQUIREMENTS_COVERAGE">Coverage</string>
   <string name="PLG_REQUIREMENTS_COVERAGE_ADDITIONAL_CREDITS">Additional credits</string>
   <string name="PLG_REQUIREMENTS_COVERAGE_FULFILLED">Fulfilled</string>
@@ -123,6 +123,7 @@
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MODE">Multiple roles</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MODE_HELP">How the obligations of several qualifying roles are combined for one member.</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_SUM">Sum of all role obligations</string>
+  <string name="PLG_REQUIREMENTS_MY_ACTIVITIES">My activities</string>
   <string name="PLG_REQUIREMENTS_NAME">Requirements</string>
   <string name="PLG_REQUIREMENTS_NEXT_DUE">Next due</string>
   <string name="PLG_REQUIREMENTS_NOT_SPECIFIED">Not specified</string>

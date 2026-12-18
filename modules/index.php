@@ -62,7 +62,10 @@ try {
     $getRequirement = admFuncVariableIsValid($_GET, 'requirement', 'uuid');
     $getPeriod = admFuncVariableIsValid($_GET, 'period', 'date');
     $getPeriodTo = admFuncVariableIsValid($_GET, 'period_to', 'date');
-    $getUser = admFuncVariableIsValid($_GET, 'user', 'uuid');
+    // The member the activity list shows: a member's UUID, "all" for every member (administrators
+    // only, see ActivityPresenter::resolveListFilter()), or nothing for the user's own activities.
+    $getAllMembers = ($_GET['user'] ?? '') === 'all';
+    $getUser = $getAllMembers ? '' : admFuncVariableIsValid($_GET, 'user', 'uuid');
     $getFile = admFuncVariableIsValid($_GET, 'file', 'uuid');
 
     switch ($getMode) {
@@ -74,7 +77,8 @@ try {
                 $getPeriod,
                 $getUser,
                 $getPeriodTo,
-                admFuncVariableIsValid($_GET, 'overview', 'int')
+                admFuncVariableIsValid($_GET, 'overview', 'int'),
+                $getAllMembers
             );
             $gNavigation->addStartUrl(CURRENT_URL, $page->getHeadline(), 'bi-clipboard-check');
             $page->show();
@@ -87,6 +91,7 @@ try {
                 'period' => $getPeriod,
                 'periodTo' => $getPeriodTo,
                 'user' => $getUser,
+                'allMembers' => $getAllMembers,
                 'query' => $getQuery,
                 'provider' => admFuncVariableIsValid($_GET, 'provider', 'uuid'),
                 'creditedFrom' => admFuncVariableIsValid($_GET, 'credited_from', 'date'),

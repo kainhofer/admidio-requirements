@@ -91,6 +91,18 @@
 <div class="card admidio-field-group mb-3">
     <div class="card-body">
         <form id="adm_req_filter" class="row g-2 align-items-end">
+            {if $mayChooseMember}
+                <div class="col-sm-6 col-lg">
+                    <label class="form-label small mb-1" for="adm_req_member">{$l10n->get('SYS_MEMBER')}</label>
+                    <select id="adm_req_member" class="form-select">
+                        <option value="" {if $memberValue === ''}selected{/if}>{$l10n->get('PLG_REQUIREMENTS_MY_ACTIVITIES')}</option>
+                        <option value="all" {if $memberValue === 'all'}selected{/if}>{$l10n->get('PLG_REQUIREMENTS_ALL_MEMBERS')}</option>
+                        {foreach $memberOptions as $m}
+                            <option value="{$m.value}" {if $m.selected}selected{/if}>{$m.name nofilter}</option>
+                        {/foreach}
+                    </select>
+                </div>
+            {/if}
             <div class="col-sm-6 col-lg">
                 <label class="form-label small mb-1" for="adm_req_requirement">{$l10n->get('PLG_REQUIREMENTS_REQUIREMENT_TYPE')}</label>
                 <select id="adm_req_requirement" class="form-select">
@@ -134,16 +146,6 @@
         </form>
     </div>
 </div>
-
-{if $userLabel}
-    <div class="alert alert-secondary d-flex justify-content-between align-items-center" role="alert">
-        <span><i class="bi bi-funnel-fill"></i>
-            {if $userLabel}{$l10n->get('PLG_REQUIREMENTS_CONTRIBUTIONS_OF', [$userLabel])} {/if}
-        </span>
-        <a href="{$clearFilterUrl}" class="btn btn-sm btn-secondary">
-            {$l10n->get('PLG_REQUIREMENTS_SHOW_ALL')}</a>
-    </div>
-{/if}
 
 <div id="adm_req_toolbar" class="d-flex flex-wrap align-items-center gap-2 mb-2">
     {* The page length control of the table is moved in here as the first item. *}

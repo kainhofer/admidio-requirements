@@ -171,14 +171,25 @@ class ActivityPresenter extends RequirementsPresenter
      * credited period. Shared by the page, which prints what it is narrowed to, and by listData(),
      * which applies it - so the two cannot disagree about an unknown UUID.
      *
+     * The list shows the user's own activities unless an administrator chooses otherwise: another
+     * member, or all members at once. Administrators manage the activities of others when they
+     * import or correct them, but their own activities are what the page is about for them as well.
+     *
+     * @param string $requirementUuid the requirement the list is narrowed to, '' for all of them
+     * @param string $period a day of the credited period the list is narrowed to, '' for none
+     * @param string $userUuid the member whose activities an administrator wants to see, '' for their own
+     * @param string $periodTo the end of a renewal cycle, '' for an open end or no period
+     * @param bool $allMembers whether an administrator wants to see the activities of all members
      * @return array{type:?array,userId:?int,userName:string,periodRange:?array,periodLabel:string}
+     *     userId is null only when an administrator chose all members
      * @throws Exception
      */
     private function resolveListFilter(
         string $requirementUuid,
         string $period,
         string $userUuid,
-        string $periodTo = ''
+        string $periodTo = '',
+        bool $allMembers = false
     ): array {
         global $gDb, $gProfileFields, $gSettingsManager;
 
@@ -193,9 +204,10 @@ class ActivityPresenter extends RequirementsPresenter
         }
 
         // Administrators arrive here from a row of the review roster, which asks for the activities
-        // of one member. A normal member never gets past the record check in findActivityRows(), so
-        // the parameter is only resolved for an administrator in the first place.
-        $userId = null;
+        // of one member, or choose a member in the filter bar. A normal member never gets past the
+        // record check in findActivityRows(), so the parameter is only resolved for an administrator
+        // in the first place. A member the list may not name falls back to the user's own activities.
+        $userId = $allMembers && $this->isAdmin() ? null : self::currentUserId();
         $userName = '';
         if ($userUuid !== '' && $this->isAdmin()) {
             $filterUser = new User($gDb, $gProfileFields);
@@ -271,7 +283,8 @@ class ActivityPresenter extends RequirementsPresenter
         string $period = '',
         string $userUuid = '',
         string $periodTo = '',
-        int $overviewOffset = 0
+        int $overviewOffset = 0,
+        bool $allMembers = false
     ): void {
         global $gDb, $gL10n, $gCurrentUser;
 
@@ -282,7 +295,7 @@ class ActivityPresenter extends RequirementsPresenter
         $isAdmin = $this->isAdmin();
         $fulfilment = new FulfilmentService($gDb);
         $allTypes = (new RequirementTypeService($gDb))->findTypes('', $userId);
-        $filter = $this->resolveListFilter($requirementUuid, $period, $userUuid, $periodTo);
+        $filter = $this->resolveListFilter($requirementUuid, $period, $userUuid, $periodTo, $allMembers);
 
         // Each part follows its parent, indented, as in the list of requirements.
         $typeOptions = array();
@@ -375,8 +388,38 @@ class ActivityPresenter extends RequirementsPresenter
         // with a core that lets them read their own changes (see plugin.php) the trail of those.
         $this->addHistoryMenuItem('activities', array('req_activities', 'req_activity_credits', 'req_activity_files'));
 
-        $effectiveUserUuid = $filter['userId'] === null ? '' : $userUuid;
-        $this->assignSmartyVariable('userLabel', SecurityUtils::encodeHTML($filter['userName']));
+        // What the member choice of the filter bar sends: '' for the user's own activities, "all",
+        // or the UUID of another member.
+        $memberValue = match (true) {
+            $filter['userId'] === null => 'all',
+            $filter['userId'] === $userId => '',
+            default => $userUuid
+        };
+        $memberOptions = array();
+        if ($isAdmin) {
+            $ownUuid = (string) $gCurrentUser->getValue('usr_uuid');
+            foreach ((new ActivityService($gDb))->membersWithActivities() as $member) {
+                if ($member['uuid'] !== $ownUuid) {
+                    $memberOptions[] = array(
+                        'value' => $member['uuid'],
+                        'name' => SecurityUtils::encodeHTML($member['name']),
+                        'selected' => $member['uuid'] === $memberValue
+                    );
+                }
+            }
+            // A member reached through a link of the review roster may have no activities yet.
+            if ($memberValue !== '' && $memberValue !== 'all'
+                && !in_array($memberValue, array_column($memberOptions, 'value'), true)) {
+                array_unshift($memberOptions, array(
+                    'value' => $memberValue,
+                    'name' => SecurityUtils::encodeHTML($filter['userName']),
+                    'selected' => true
+                ));
+            }
+        }
+        $this->assignSmartyVariable('memberOptions', $memberOptions);
+        $this->assignSmartyVariable('memberValue', $memberValue);
+        $this->assignSmartyVariable('mayChooseMember', $isAdmin);
 
         // Fulfilment overview bars — running + N previous periods, applicable requirements only.
         $previousPeriods = (int) (RequirementsPlugin::setting(RequirementsPlugin::SETTING_OVERVIEW_PREVIOUS_YEARS) ?? 4);
@@ -392,28 +435,19 @@ class ActivityPresenter extends RequirementsPresenter
             'requirement' => $requirementUuid,
             'period' => $period,
             'period_to' => $periodTo,
-            'user' => $userUuid,
+            'user' => $memberValue,
             'overview' => $offset
         ), static fn($value): bool => $value !== '' && $value !== 0));
         $this->assignSmartyVariable('overviewEarlierUrl', $hasEarlier ? $overviewUrl($overviewOffset + 1) : '');
         $this->assignSmartyVariable('overviewLaterUrl', $overviewOffset > 0 ? $overviewUrl($overviewOffset - 1) : '');
         // What the member is asked to do about reviews, or has under way.
-        $this->assignSmartyVariable('reviewAgenda', $filter['userId'] === null || $filter['userId'] === $userId
-            ? $this->reviewAgenda($userId) : array());
+        $this->assignSmartyVariable('reviewAgenda', $this->reviewAgenda($userId));
 
         // Say so rather than silently hiding the card when nothing applies to this member.
         $this->assignSmartyVariable(
             'overviewHint',
             $overview === array() && $allTypes !== array() ? $gL10n->get('PLG_REQUIREMENTS_OVERVIEW_NONE') : ''
         );
-
-        // One way out of both narrowings: a member filter and a period filter are two halves of the
-        // same "I followed a link to get here", and clearing one and not the other only puzzles.
-        $this->assignSmartyVariable('clearFilterUrl', $this->pageUrl('index.php', array(
-            'mode' => 'list',
-            'query' => $query,
-            'requirement' => $requirementUuid
-        )));
 
         $columns = $this->listColumns();
         $this->assignSmartyVariable('columns', $columns);
@@ -444,12 +478,12 @@ class ActivityPresenter extends RequirementsPresenter
             'exportUrl' => $this->pageUrl('index.php', array('mode' => 'export')),
             // Changing the requirement while a period from the overview narrows the list starts over
             // from the page: the period belongs to the requirement it was chosen for.
-            'listUrl' => $this->pageUrl('index.php', array('mode' => 'list', 'user' => $effectiveUserUuid)),
+            'listUrl' => $this->pageUrl('index.php', array('mode' => 'list', 'user' => $memberValue)),
             'baseUrl' => $this->pageUrl('index.php', array('mode' => 'list')),
             'languageUrl' => ADMIDIO_URL . FOLDER_LIBS . '/datatables/language/datatables.' . $langCode . '.json',
             'emptyTable' => $gL10n->get('SYS_NO_ENTRIES'),
             'allLabel' => $gL10n->get('SYS_ALL'),
-            'user' => $effectiveUserUuid,
+            'user' => $memberValue,
             'columns' => array_map(
                 static fn(array $c): array => array('key' => $c['key'], 'sortable' => $c['sortable']),
                 $columns
@@ -584,7 +618,7 @@ class ActivityPresenter extends RequirementsPresenter
                         d.query = $("#adm_req_query").val();
                         d.group = $("#adm_req_group").val();
                         d.granularity = $("#adm_req_granularity").val();
-                        d.user = admReqConfig.user;
+                        d.user = $("#adm_req_member").length ? $("#adm_req_member").val() : admReqConfig.user;
                     }
                 },
                 columns: admReqConfig.columns.map(function (c) {
@@ -617,7 +651,7 @@ class ActivityPresenter extends RequirementsPresenter
                 clearTimeout(admReqQueryTimer);
                 admReqQueryTimer = setTimeout(function () { admReqTable.ajax.reload(); }, 300);
             });
-            $("#adm_req_provider, #adm_req_period_from, #adm_req_period_to").on("change", function () {
+            $("#adm_req_member, #adm_req_provider, #adm_req_period_from, #adm_req_period_to").on("change", function () {
                 admReqTable.ajax.reload();
             });
             $("#adm_req_requirement").on("change", function () {
@@ -683,15 +717,10 @@ class ActivityPresenter extends RequirementsPresenter
             $(document).on("dragover drop", function (e) {
                 if (!$(e.target).closest(".adm-req-dropzone").length) { e.preventDefault(); }
             });
-            // Empties every field of the filter bar. A narrowing that came in through the link of an
-            // overview bar or a review roster is not a field of the bar, so that one is dropped by
-            // loading the list without it.
+            // Empties every field of the filter bar; the member choice goes back to the own
+            // activities.
             $("#adm_req_clear_filters").on("click", function () {
-                $("#adm_req_requirement, #adm_req_provider, #adm_req_period_from, #adm_req_period_to, #adm_req_query").val("");
-                if (admReqConfig.user !== "") {
-                    window.location.href = admReqConfig.baseUrl;
-                    return;
-                }
+                $("#adm_req_member, #adm_req_requirement, #adm_req_provider, #adm_req_period_from, #adm_req_period_to, #adm_req_query").val("");
                 admReqTable.ajax.reload();
             });
             // The export takes the filters the table is showing, so the file is the list on screen.
@@ -733,9 +762,14 @@ class ActivityPresenter extends RequirementsPresenter
             $filters['requirement'],
             $filters['period'],
             $filters['user'],
-            $filters['periodTo'] ?? ''
+            $filters['periodTo'] ?? '',
+            (bool) ($filters['allMembers'] ?? false)
         );
         $groupBy = $filters['group'];
+        // A total of the credits of several members says nothing about any of them, and the period
+        // a heading offers to submit for review is the user's own, so the group headings of a list of
+        // all members carry their label only.
+        $singleMember = $filter['userId'] !== null;
         $notSet = SecurityUtils::encodeHTML($gL10n->get('PLG_REQUIREMENTS_NOT_SPECIFIED'));
         $service = new ActivityService($gDb);
         $groupTotals = array();
@@ -750,7 +784,7 @@ class ActivityPresenter extends RequirementsPresenter
             // of every row of the group - the "thereof" is what decides a part of the requirement.
             $allParts = $service->findPartCredits(array_column($result['rows'], 'rqa_id'));
             foreach ($result['rows'] as $row) {
-                if ($row['rac_id'] === null) {
+                if ($row['rac_id'] === null || !$singleMember) {
                     continue;
                 }
                 $label = $this->groupLabel($row, $groupBy, $filters['granularity'], $filter['type'] === null, $notSet);
@@ -876,7 +910,7 @@ class ActivityPresenter extends RequirementsPresenter
                 'groupTotal' => $groupTotal,
                 'groupRequirement' => $groupRequirement,
                 'groupCredits' => $groupCredits,
-                'groupAction' => $groupBy === 'period' ? $this->periodReviewAction($row) : '',
+                'groupAction' => $groupBy === 'period' && $singleMember ? $this->periodReviewAction($row) : '',
                 'period' => SecurityUtils::encodeHTML($periodText),
                 'date' => SecurityUtils::encodeHTML($date),
                 'title' => '<a href="' . $editUrl . '">' . SecurityUtils::encodeHTML((string) $row['rqa_title']) . '</a>',
@@ -954,7 +988,8 @@ class ActivityPresenter extends RequirementsPresenter
             $filters['requirement'],
             $filters['period'],
             $filters['user'],
-            $filters['periodTo'] ?? ''
+            $filters['periodTo'] ?? '',
+            (bool) ($filters['allMembers'] ?? false)
         );
         $filter = $this->serviceFilter($filters, $resolved);
         $service = new ActivityExportService($gDb);
