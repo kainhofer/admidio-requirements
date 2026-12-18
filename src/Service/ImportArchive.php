@@ -108,7 +108,13 @@ final class ImportArchive
      * write what they see in their file manager - just its file name, as long as only one entry of
      * the archive has that name. Letter case does not matter for the file name alone.
      *
+     * The name may also leave out the extension: a mail merge that produces the certificates often
+     * names them without it, and the list it works from then holds them that way. That is tried
+     * only when no entry matches with the extension, and again only a single match counts.
+     *
      * @param array<string,string> $files as extract() returned them
+     * @param string $name the name a `certificates` cell gives: a path in the archive or a file name,
+     *                     each with or without its extension
      * @return array{0:string,1:string} the entry's path in the archive and the unpacked file
      * @throws Exception
      */
@@ -123,6 +129,14 @@ final class ImportArchive
         foreach ($files as $entry => $path) {
             if (strcasecmp(basename($entry), basename($wanted)) === 0) {
                 $matches[$entry] = $path;
+            }
+        }
+        if ($matches === array() && $wanted !== '') {
+            foreach ($files as $entry => $path) {
+                if (strcasecmp(self::withoutExtension($entry), $wanted) === 0
+                    || strcasecmp(self::withoutExtension(basename($entry)), basename($wanted)) === 0) {
+                    $matches[$entry] = $path;
+                }
             }
         }
         if (count($matches) === 1) {
@@ -153,6 +167,17 @@ final class ImportArchive
         } catch (\Throwable) {
             // Left for sweepStale(): a temporary directory nobody points at is no reason to fail.
         }
+    }
+
+    /**
+     * A path with the extension of its file name removed; a path without one stays as it is.
+     *
+     * @param string $path a path in the archive or a file name
+     */
+    private static function withoutExtension(string $path): string
+    {
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        return $extension === '' ? $path : substr($path, 0, -strlen($extension) - 1);
     }
 
     /**

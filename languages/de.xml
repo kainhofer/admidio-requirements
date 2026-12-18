@@ -71,7 +71,7 @@
   <string name="PLG_REQUIREMENTS_FULL_DAY_DESC">Wenn ausgewählt, wird für diese Aktivität keine Beginn- oder Endzeit gespeichert.</string>
   <string name="PLG_REQUIREMENTS_GROUP_BY">Gruppieren nach</string>
   <string name="PLG_REQUIREMENTS_IMPORT">Aktivitäten importieren</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">Um auch Nachweise zu importieren, lade eine ZIP-Datei hoch, die die Tabelle und die Nachweisdateien enthält. Die Spalte „certificates“ nennt die Dateien jeder Aktivität, getrennt durch Strichpunkte – mit ihrem Dateinamen oder mit ihrem Pfad in der ZIP-Datei.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">Um auch Nachweise zu importieren, lade eine ZIP-Datei hoch, die die Tabelle und die Nachweisdateien enthält. Die Spalte „certificates“ nennt die Dateien jeder Aktivität, getrennt durch Strichpunkte – mit ihrem Dateinamen oder mit ihrem Pfad in der ZIP-Datei. Die Dateiendung kann dabei weggelassen werden.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">Die ZIP-Datei enthält keine Tabelle (CSV, XLSX, XLSM, XLS oder ODS).</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_SEVERAL_SPREADSHEETS">Die ZIP-Datei enthält mehr als eine Tabelle. Sie muss genau eine enthalten.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_TOO_LARGE">Die ZIP-Datei ist zu groß: Sie darf höchstens 1000 Dateien enthalten und entpackt höchstens 256 MB groß sein.</string>
@@ -79,7 +79,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNSAFE">Die ZIP-Datei enthält den Eintrag „#VAR1#“, der aus dem Archiv hinauszeigt.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_DISABLED">Nachweise sind für diese Organisation ausgeschaltet; die in dieser Zeile genannten Dateien werden nicht angehängt.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_NO_ARCHIVE">Die in dieser Zeile genannten Nachweise werden nicht angehängt: Lade eine ZIP-Datei mit der Tabelle und den Nachweisen hoch, um sie mit zu importieren.</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATE_AMBIGUOUS">Mehrere Dateien in der ZIP-Datei heißen „#VAR1#“. Gib die Datei mit ihrem Pfad in der ZIP-Datei an.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATE_AMBIGUOUS">Mehrere Dateien in der ZIP-Datei heißen „#VAR1#“. Gib die Datei mit ihrer Dateiendung oder mit ihrem Pfad in der ZIP-Datei an.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATE_NOT_FOUND">Der Nachweis „#VAR1#“ ist nicht in der ZIP-Datei.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_COLUMN_NUMBER">Spalte #VAR1#</string>
   <string name="PLG_REQUIREMENTS_IMPORT_COLUMN_UNUSED">(nicht importieren)</string>

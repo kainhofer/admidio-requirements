@@ -71,7 +71,7 @@
   <string name="PLG_REQUIREMENTS_FULL_DAY_DESC">If selected, no begin or end time is stored for this activity.</string>
   <string name="PLG_REQUIREMENTS_GROUP_BY">Group by</string>
   <string name="PLG_REQUIREMENTS_IMPORT">Import activities</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">To import certificates as well, upload a ZIP file containing the spreadsheet and the certificate files. The "certificates" column names the files of each activity, separated by semicolons - by their file name or by their path inside the ZIP file.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">To import certificates as well, upload a ZIP file containing the spreadsheet and the certificate files. The "certificates" column names the files of each activity, separated by semicolons - by their file name or by their path inside the ZIP file. The file extension may be left out.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">The ZIP file contains no spreadsheet (CSV, XLSX, XLSM, XLS or ODS).</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_SEVERAL_SPREADSHEETS">The ZIP file contains more than one spreadsheet. It must contain exactly one.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_TOO_LARGE">The ZIP file is too large: it may hold at most 1000 files and unpack to at most 256 MB.</string>
@@ -79,7 +79,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNSAFE">The ZIP file contains the entry "#VAR1#", which points outside the archive.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_DISABLED">Certificates are switched off for this organization; the files named in this row are not attached.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_NO_ARCHIVE">The certificates named in this row are not attached: upload a ZIP file with the spreadsheet and the certificates to import them as well.</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATE_AMBIGUOUS">Several files in the ZIP file are called "#VAR1#". Name it by its path inside the ZIP file.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATE_AMBIGUOUS">Several files in the ZIP file are called "#VAR1#". Name it with its extension or by its path inside the ZIP file.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATE_NOT_FOUND">The certificate "#VAR1#" is not in the ZIP file.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_COLUMN_NUMBER">Column #VAR1#</string>
   <string name="PLG_REQUIREMENTS_IMPORT_COLUMN_UNUSED">(not imported)</string>

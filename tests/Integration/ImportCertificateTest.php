@@ -82,6 +82,37 @@ final class ImportCertificateTest extends RequirementsDatabaseTestCase
     }
 
     /**
+     * A mail merge often names the certificates without their extension, and the list it works
+     * from holds them that way. A name without one finds the file as long as only one file of the
+     * archive fits; a dot inside the name is not mistaken for the start of an extension.
+     */
+    public function testACertificateMayBeNamedWithoutItsExtension(): void
+    {
+        $member = $this->createMember('req_imp_cert_noext');
+        $archive = $this->extract(array(
+            'activities.csv' => "title,begin_date,certificates\n"
+                . "Seminar A,2026-03-01,docs/A\n"
+                . "Seminar B,2026-04-01,Certificate Müller\n"
+                . "Seminar C,2026-05-01,Course 2.0\n"
+                . "Seminar D,2026-06-01,both\n",
+            'docs/A.pdf' => self::PDF,
+            'Certificate Müller.pdf' => self::PDF,
+            'Course 2.0.pdf' => self::PDF,
+            'both.pdf' => self::PDF,
+            'both.txt' => 'x'
+        ));
+
+        $result = $this->import($archive, $member['usr_id']);
+
+        $this->assertSame(array('imported', 'imported', 'imported', 'error'), array_column($result['rows'], 'status'));
+        $this->assertSame(array('A.pdf'), $result['rows'][0]['certificates']);
+        $this->assertSame(array('Certificate Müller.pdf'), $result['rows'][1]['certificates']);
+        $this->assertSame(array('Course 2.0.pdf'), $result['rows'][2]['certificates']);
+        $this->assertStringContainsString('both', $result['rows'][3]['messages'][0],
+            'Two files that differ only in their extension are reported, not picked.');
+    }
+
+    /**
      * The archive the export writes is the archive the import takes: the activities and their
      * certificates come back as they were, the awkward file names included.
      */
