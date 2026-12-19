@@ -109,14 +109,16 @@ class ImportPresenter extends RequirementsPresenter
             array('showContextDependentFirstEntry' => true)
         );
 
-        // REQ-DEC-008 has no default answer, so neither does the control: the operator picks one
-        // before the wizard will move on.
+        // Skipping is preselected: importing the same file a second time then changes nothing. The
+        // service itself still has no default (REQ-DEC-008), so the command line must name one.
         $form->addSelectBox('duplicates', $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES'), array(
             'skip' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_SKIP'),
-            'create' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_CREATE'),
-            'update' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_UPDATE')
+            'update' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_UPDATE'),
+            'create' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_CREATE')
         ), array(
             'property' => FormPresenter::FIELD_REQUIRED,
+            'defaultValue' => 'skip',
+            'showContextDependentFirstEntry' => false,
             'helpTextId' => 'PLG_REQUIREMENTS_IMPORT_DUPLICATES_HELP'
         ));
         // Only an administrator's file names the members; a member's rows are their own.
