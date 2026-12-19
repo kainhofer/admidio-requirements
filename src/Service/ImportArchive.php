@@ -72,6 +72,12 @@ final class ImportArchive
                 if ($entry === null) {
                     continue;
                 }
+                // Two entries of the same name would leave only the later one, without a word. A ZIP
+                // tool produces this when it stores one name in UTF-8 and the same name in the old
+                // DOS encoding; which of the two files was meant is not for the import to guess.
+                if (isset($spreadsheets[$entry]) || isset($files[$entry])) {
+                    throw new Exception('PLG_REQUIREMENTS_IMPORT_ARCHIVE_DUPLICATE_ENTRY', array($entry));
+                }
 
                 $extension = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
                 $isSpreadsheet = in_array($extension, self::SPREADSHEET_EXTENSIONS, true);

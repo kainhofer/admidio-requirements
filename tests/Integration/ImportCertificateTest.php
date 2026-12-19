@@ -244,6 +244,20 @@ final class ImportCertificateTest extends RequirementsDatabaseTestCase
         }, array('../escape.pdf'));
     }
 
+    /**
+     * Two entries that come out under the same name are refused rather than one of them silently
+     * replacing the other: the spreadsheet as well as a certificate file.
+     */
+    public function testAnArchiveWithTheSameEntryTwiceIsRefused(): void
+    {
+        $this->assertRefusedWith('PLG_REQUIREMENTS_IMPORT_ARCHIVE_DUPLICATE_ENTRY', function (): void {
+            $this->extract(array('activities.csv' => "title,begin_date\n", './activities.csv' => "title,begin_date\n"));
+        }, array('activities.csv'));
+        $this->assertRefusedWith('PLG_REQUIREMENTS_IMPORT_ARCHIVE_DUPLICATE_ENTRY', function (): void {
+            $this->extract(array('activities.csv' => "title,begin_date\n", 'a.pdf' => self::PDF, './a.pdf' => self::PDF));
+        }, array('a.pdf'));
+    }
+
     public function testAnArchiveNeedsExactlyOneSpreadsheet(): void
     {
         $this->assertRefusedWith('PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET', function (): void {

@@ -71,6 +71,7 @@
   <string name="PLG_REQUIREMENTS_FULL_DAY_DESC">Wenn ausgewählt, wird für diese Aktivität keine Beginn- oder Endzeit gespeichert.</string>
   <string name="PLG_REQUIREMENTS_GROUP_BY">Gruppieren nach</string>
   <string name="PLG_REQUIREMENTS_IMPORT">Aktivitäten importieren</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_DUPLICATE_ENTRY">Die ZIP-Datei enthält „#VAR1#“ mehr als einmal. Erstellen Sie die ZIP-Datei neu, sodass sie jede Datei nur einmal enthält.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_HELP">Um auch Nachweise zu importieren, laden Sie eine ZIP-Datei hoch, die die Tabelle und die Nachweisdateien enthält. Die Spalte „certificates“ nennt die Dateien jeder Aktivität, getrennt durch Strichpunkte – mit ihrem Dateinamen oder mit ihrem Pfad in der ZIP-Datei. Die Dateiendung kann dabei weggelassen werden.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_NO_SPREADSHEET">Die ZIP-Datei enthält keine Tabelle (CSV, XLSX, XLSM, XLS oder ODS).</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_SEVERAL_SPREADSHEETS">Die ZIP-Datei enthält mehr als eine Tabelle. Sie muss genau eine enthalten.</string>
