@@ -123,6 +123,7 @@
   <string name="PLG_REQUIREMENTS_LOCATION">Location</string>
   <string name="PLG_REQUIREMENTS_MEMBERSHIP_AT_PERIOD_START">Member on the first day of the period</string>
   <string name="PLG_REQUIREMENTS_MEMBERSHIP_AT_PERIOD_START_HELP">If enabled, the obligation only arises when the user was a member of the role on the first day of the requirement period.</string>
+  <string name="PLG_REQUIREMENTS_MEMBER_REQUIREMENTS">Requirements and activities</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MAXIMUM">Highest single-role obligation</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MINIMUM">Lowest single-role obligation</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MODE">Multiple roles</string>

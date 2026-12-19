@@ -123,6 +123,7 @@
   <string name="PLG_REQUIREMENTS_LOCATION">Ort</string>
   <string name="PLG_REQUIREMENTS_MEMBERSHIP_AT_PERIOD_START">Mitglied am ersten Tag des Zeitraums</string>
   <string name="PLG_REQUIREMENTS_MEMBERSHIP_AT_PERIOD_START_HELP">Wenn aktiv, entsteht die Verpflichtung nur, wenn die Person am ersten Tag des Anforderungszeitraums Mitglied der Rolle war.</string>
+  <string name="PLG_REQUIREMENTS_MEMBER_REQUIREMENTS">Anforderungen und Aktivitäten</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MAXIMUM">Höchste Einzelrollen-Verpflichtung</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MINIMUM">Niedrigste Einzelrollen-Verpflichtung</string>
   <string name="PLG_REQUIREMENTS_MULTIPLE_ROLES_MODE">Mehrere Rollen</string>

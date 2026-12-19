@@ -1,7 +1,9 @@
 <?php
 namespace AdmidioPlugin\Requirements\Tests\Integration;
 
+use Admidio\Hooks\Hooks;
 use Admidio\Infrastructure\Plugins\PluginRegistry;
+use Admidio\UI\Component\ListActions;
 use AdmidioPlugin\Requirements\Presenter\ActivityPresenter;
 use AdmidioPlugin\Requirements\RequirementsPlugin;
 use AdmidioPlugin\Requirements\Tests\Support\RequirementsDatabaseTestCase;
@@ -20,6 +22,17 @@ final class ActivityListScopeTest extends RequirementsDatabaseTestCase
 
     /** The id of the administrator the tests run as. */
     private int $adminId;
+
+    public static function setUpBeforeClass(): void
+    {
+        parent::setUpBeforeClass();
+
+        // plugin.php only registers; requiring it twice would stack the callbacks. Another test class
+        // of the same run may have required it already.
+        if (!Hooks::hasFilter(ListActions::HOOK)) {
+            require dirname(__DIR__, 2) . '/plugin.php';
+        }
+    }
 
     protected function setUp(): void
     {
@@ -80,6 +93,41 @@ final class ActivityListScopeTest extends RequirementsDatabaseTestCase
         });
 
         $this->assertSame(array(array('Course on 2026-03-01'), array('Course on 2026-03-01')), $data);
+    }
+
+    /**
+     * The contact list offers an administrator the requirements of each current member of the
+     * organization, as a link to the activity list of that member.
+     */
+    public function testTheContactListLinksAnAdministratorToTheRequirementsOfAMember(): void
+    {
+        $actions = ListActions::filter('contacts', array(), array(
+            'usr_uuid' => $this->memberUuid(), 'member_this_orga' => 1
+        ));
+
+        $this->assertSame(array('requirements_member'), array_column($actions, 'id'));
+        $this->assertStringContainsString('mode=list', $actions[0]['url']);
+        $this->assertStringContainsString('user=' . $this->memberUuid(), $actions[0]['url']);
+        $this->assertNotSame('', $actions[0]['tooltip']);
+    }
+
+    /**
+     * No action for a contact who is not a current member, in another list, or for a member who may
+     * not administer the plugin.
+     */
+    public function testTheContactListActionIsOnlyThereWhereItLeadsSomewhere(): void
+    {
+        global $gCurrentOrgId;
+
+        $member = array('usr_uuid' => $this->memberUuid(), 'member_this_orga' => 1);
+        $this->assertSame(array(), ListActions::filter('contacts', array(), array('member_this_orga' => 0) + $member));
+        $this->assertSame(array(), ListActions::filter('roles', array(), $member));
+
+        $user = $this->loadUserInOrganization($this->member['usr_id'], (int) $gCurrentOrgId);
+        $actions = $this->withCurrentUser($user, (int) $gCurrentOrgId, true, function () use ($member): array {
+            return ListActions::filter('contacts', array(), $member);
+        });
+        $this->assertSame(array(), $actions);
     }
 
     /**

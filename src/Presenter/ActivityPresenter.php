@@ -197,10 +197,11 @@ class ActivityPresenter extends RequirementsPresenter
     ): array {
         global $gDb, $gProfileFields, $gSettingsManager;
 
-        // Administrators arrive here from a row of the review roster, which asks for the activities
-        // of one member, or choose a member in the filter bar. A normal member never gets past the
-        // record check in findActivityRows(), so the parameter is only resolved for an administrator
-        // in the first place. A member the list may not name falls back to the user's own activities.
+        // Administrators arrive here from a row of the review roster or of the contact list, which
+        // ask for the activities of one member, or choose a member in the filter bar. A normal member
+        // never gets past the record check in findActivityRows(), so the parameter is only resolved
+        // for an administrator in the first place. A member the list may not name falls back to the
+        // user's own activities.
         $userId = $allMembers && $this->isAdmin() ? null : self::currentUserId();
         $userName = '';
         if ($userUuid !== '' && $this->isAdmin()) {

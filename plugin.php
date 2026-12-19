@@ -446,5 +446,36 @@ Hooks::addFilter(
     RequirementsPlugin::ID
 );
 
+// An action in each row of the contact list that opens the requirements and activities of that
+// member: their fulfilment overview and their activity list. Only for those who may administer the
+// plugin, and only for current members of this organization; the page checks both again. A core
+// without the list_row_actions filter (before 6.0.0-beta.2) never calls it.
+Hooks::addFilter(
+    'list_row_actions',
+    static function (array $actions, string $listId, array $row): array {
+        global $gL10n;
+
+        if ($listId !== 'contacts' || empty($row['usr_uuid']) || (int) ($row['member_this_orga'] ?? 0) === 0
+            || !RequirementsPlugin::isUsableByCurrentUser() || !Component::isAdministrable(RequirementsPlugin::ID)) {
+            return $actions;
+        }
+        $plugin = PluginRegistry::get(RequirementsPlugin::ID);
+        if ($plugin === null) {
+            return $actions;
+        }
+
+        $actions[] = array(
+            'id' => RequirementsPlugin::ID . '_member',
+            'url' => SecurityUtils::encodeUrl($plugin->getUrl('index.php'), array('mode' => 'list', 'user' => (string) $row['usr_uuid'])),
+            'icon' => 'bi bi-clipboard-check',
+            'tooltip' => $gL10n->get('PLG_REQUIREMENTS_MEMBER_REQUIREMENTS')
+        );
+        return $actions;
+    },
+    Hooks::DEFAULT_PRIORITY,
+    3,
+    RequirementsPlugin::ID . '_contacts'
+);
+
 // The fulfilment overview of the activity list, on the overview page as well.
 RequirementsPlugin::registerWidget();
