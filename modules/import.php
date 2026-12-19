@@ -128,6 +128,7 @@ try {
                 ),
                 'firstRowHeader' => !empty($formValues['first_row_header']),
                 'duplicates' => $duplicates,
+                'tolerantNames' => !empty($formValues['tolerant_names']),
                 'assignments' => array()
             );
 
@@ -200,6 +201,7 @@ try {
                 array(
                     'firstRowHeader' => $state['firstRowHeader'],
                     'duplicates' => $state['duplicates'],
+                    'tolerantNames' => $state['tolerantNames'] ?? true,
                     'archive' => $state['archive']['files'] ?? null
                 )
             ));
@@ -224,6 +226,7 @@ try {
                 array(
                     'firstRowHeader' => $state['firstRowHeader'],
                     'duplicates' => $state['duplicates'],
+                    'tolerantNames' => $state['tolerantNames'] ?? true,
                     'archive' => $state['archive']['files'] ?? null
                 )
             );

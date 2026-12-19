@@ -621,7 +621,8 @@ final class RequirementsCli
 
         $importOptions = array(
             'firstRowHeader' => $firstRowHeader,
-            'duplicates' => CliApplication::optionString($options, 'duplicates', '')
+            'duplicates' => CliApplication::optionString($options, 'duplicates', ''),
+            'tolerantNames' => CliApplication::optionBool($options, 'exact-names', false) !== true
         );
         if (array_key_exists('user', $options)) {
             $importOptions['userId'] = (int) CliApplication::resolveUser(

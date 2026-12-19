@@ -309,4 +309,70 @@ final class ImportMappingTest extends RequirementsUnitTestCase
         // REQ-DEC-008: skip, create or update, and nothing that could serve as a silent default.
         $this->assertSame(array('skip', 'create', 'update'), ImportService::DUPLICATE_POLICIES);
     }
+
+    /**
+     * @return array<string,array{0:string,1:string,2:bool}>
+     */
+    public static function firstNameCases(): array
+    {
+        return array(
+            'the first of two first names' => array('Anna', 'Anna Maria', true),
+            'the second of two first names' => array('Maria', 'Anna Maria', true),
+            'both, in another case' => array('anna MARIA', 'Anna Maria', true),
+            'a hyphen like a space' => array('Anna-Maria', 'Anna Maria', true),
+            'a space like a hyphen' => array('Anna', 'Anna-Maria', true),
+            'another first name' => array('Anna Lena', 'Anna Maria', false),
+            'more names than the profile has' => array('Anna Maria', 'Anna', false),
+            'a prefix is no name' => array('Ann', 'Anna Maria', false),
+            'an empty first name' => array(' ', 'Anna Maria', false),
+            'an umlaut written out' => array('Juergen', 'Hans Jürgen', true)
+        );
+    }
+
+    /**
+     * @return array<string,array{0:string,1:string,2:bool}>
+     */
+    public static function spellingCases(): array
+    {
+        return array(
+            'an umlaut written out' => array('Juergen', 'Jürgen', true),
+            'an umlaut left out' => array('Jurgen', 'Jürgen', true),
+            'the umlaut in the file' => array('Jürgen', 'Juergen', true),
+            'ss for ß' => array('Strasser', 'Straßer', true),
+            'c for c with a háček' => array('Novacek', 'Nováček', true),
+            'c for c with an acute accent' => array('Kovacic', 'Kovačić', true),
+            'every part of a double name' => array('Mueller-Luedenscheidt', 'Müller Lüdenscheidt', true),
+            'case' => array('JÜRGEN', 'jürgen', true),
+            'another letter' => array('Jorgen', 'Jürgen', false),
+            'another number of names' => array('Anna', 'Anna Maria', false),
+            'an empty name' => array('', 'Anna', false)
+        );
+    }
+
+    /**
+     * Two names are the same if each part is spelt alike, with umlauts written out or left out and
+     * without accents.
+     *
+     * @param string $given the name as the file gives it
+     * @param string $stored the name in the profile
+     * @param bool $expected whether they are the same name
+     * @dataProvider spellingCases
+     */
+    public function testANameMatchesAnotherSpellingOfItsUmlautsAndAccents(string $given, string $stored, bool $expected): void
+    {
+        $this->assertSame($expected, ImportService::namesMatch($given, $stored));
+    }
+
+    /**
+     * A name in the file finds a member only if every first name it gives is one of theirs.
+     *
+     * @param string $given the first names as the file gives them
+     * @param string $stored the first names in the profile
+     * @param bool $expected whether they name the same member
+     * @dataProvider firstNameCases
+     */
+    public function testAFirstNameMatchesIfItIsOneOfTheMembersFirstNames(string $given, string $stored, bool $expected): void
+    {
+        $this->assertSame($expected, ImportService::firstNamesMatch($given, $stored));
+    }
 }

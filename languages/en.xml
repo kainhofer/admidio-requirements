@@ -112,6 +112,8 @@
   <string name="PLG_REQUIREMENTS_IMPORT_SUMMARY_DONE">#VAR1# rows read: #VAR2# imported, #VAR3# skipped, #VAR4# with errors.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_SUMMARY_UPDATED">#VAR1# rows updated an existing activity.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_SUMMARY_UPDATES">#VAR1# rows would update an existing activity.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES">Also find members by another spelling or by part of their first names</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES_HELP">A name that matches no member exactly is looked up again. Umlauts and accents may be written differently ("Juergen" or "Jurgen" for "Jürgen", "ss" for "ß", "c" for "č"), and the file may give only some of the first names ("Anna Muster" for "Anna Maria Muster"). A member is taken only if exactly one matches, and the preview marks such rows.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_TRUNCATED">#VAR1# of #VAR2# rows are shown: those with errors first, then the skipped ones.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_USER_UUID">Member ID (UUID)</string>
   <string name="PLG_REQUIREMENTS_IMPORT_WORKSHEET_HELP">Name or number of the worksheet to import. Leave empty for the first one. Ignored for a CSV file.</string>

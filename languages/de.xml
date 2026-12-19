@@ -112,6 +112,8 @@
   <string name="PLG_REQUIREMENTS_IMPORT_SUMMARY_DONE">#VAR1# Zeilen gelesen: #VAR2# importiert, #VAR3# übersprungen, #VAR4# mit Fehlern.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_SUMMARY_UPDATED">#VAR1# Zeilen haben eine vorhandene Aktivität aktualisiert.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_SUMMARY_UPDATES">#VAR1# Zeilen würden eine vorhandene Aktivität aktualisieren.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES">Mitglieder auch über eine andere Schreibweise oder einen Teil der Vornamen finden</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES_HELP">Ein Name, der zu keinem Mitglied genau passt, wird noch einmal gesucht. Umlaute und Akzente dürfen anders geschrieben sein („Juergen“ oder „Jurgen“ für „Jürgen“, „ss“ für „ß“, „c“ für „č“), und die Datei darf nur einen Teil der Vornamen enthalten („Anna Muster“ für „Anna Maria Muster“). Ein Mitglied wird nur übernommen, wenn genau eines passt, und die Vorschau kennzeichnet solche Zeilen.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_TRUNCATED">Es werden #VAR1# von #VAR2# Zeilen angezeigt: zuerst die mit Fehlern, dann die übersprungenen.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_USER_UUID">Mitglieds-ID (UUID)</string>
   <string name="PLG_REQUIREMENTS_IMPORT_WORKSHEET_HELP">Name oder Nummer des zu importierenden Arbeitsblatts. Leer lassen für das erste. Bei einer CSV-Datei ohne Wirkung.</string>

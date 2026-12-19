@@ -404,6 +404,8 @@ CliTaskRegistry::register(
         $opt('user', 'Assign every row to this member, instead of reading the member from the file. '
             . 'Administrators only.', 'USER'),
         $opt('no-header', 'The first row is data, not column titles.', '', false, false, true),
+        $opt('exact-names', 'Find members by their exact first and last name only, not by another '
+            . 'spelling of umlauts and accents or by part of their first names.', '', false, false, true),
         $opt('commit', 'Actually write the rows. Without it nothing is written.', '', false, false, true),
         $opt('format-in', 'Input format.', 'FORMAT', false, false, false, ImportService::inputFormats()),
         $opt('worksheet', 'Worksheet name or zero-based index.', 'SHEET'),

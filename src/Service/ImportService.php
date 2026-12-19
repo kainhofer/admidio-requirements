@@ -132,10 +132,33 @@ final class ImportService
     private ?array $providers = null;
 
     /**
-     * @var array<string,int|bool|null> member lookups already answered, keyed by the kind of lookup
-     *     and its values
+     * @var array<string,mixed> member lookups already answered, keyed by the kind of lookup and its
+     *     values: user ids, membership answers, name matches and the names of all members
      */
     private array $memberCache = array();
+
+    /**
+     * Whether a name that finds no member exactly is looked up again, allowing another spelling of
+     * umlauts and accents ("Juergen" for "Jürgen") and only some of the first names ("Anna Muster"
+     * for "Anna Maria Muster").
+     */
+    private bool $tolerantNames = true;
+
+    /**
+     * Letters that a decomposition into base letter and accent does not cover, or that is not
+     * available without the intl extension, with their plain spelling. Lower case only: the names
+     * are lowered first.
+     */
+    private const PLAIN_LETTERS = array(
+        'ß' => 'ss', 'æ' => 'ae', 'œ' => 'oe', 'ø' => 'o', 'ł' => 'l', 'đ' => 'd', 'ð' => 'd', 'þ' => 'th',
+        'ı' => 'i', 'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a', 'ą' => 'a',
+        'ă' => 'a', 'ç' => 'c', 'ć' => 'c', 'č' => 'c', 'ď' => 'd', 'è' => 'e', 'é' => 'e', 'ê' => 'e',
+        'ë' => 'e', 'ę' => 'e', 'ě' => 'e', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i', 'ľ' => 'l',
+        'ĺ' => 'l', 'ñ' => 'n', 'ń' => 'n', 'ň' => 'n', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o',
+        'ö' => 'o', 'ő' => 'o', 'ŕ' => 'r', 'ř' => 'r', 'ś' => 's', 'š' => 's', 'ş' => 's', 'ș' => 's',
+        'ť' => 't', 'ţ' => 't', 'ț' => 't', 'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ű' => 'u',
+        'ů' => 'u', 'ý' => 'y', 'ÿ' => 'y', 'ź' => 'z', 'ż' => 'z', 'ž' => 'z'
+    );
 
     public function __construct(private readonly Database $db)
     {
@@ -439,7 +462,7 @@ final class ImportService
      *
      * @param array<int,array<int,mixed>> $rows
      * @param array<string,int> $mapping
-     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int} $options
+     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int,tolerantNames?:bool} $options
      * @return array{summary:array<string,int>,rows:array<int,array<string,mixed>>}
      * @throws Exception|InvalidArgumentException
      */
@@ -454,7 +477,7 @@ final class ImportService
      *
      * @param array<int,array<int,mixed>> $rows
      * @param array<string,int> $mapping
-     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int} $options
+     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int,tolerantNames?:bool} $options
      * @return array{summary:array<string,int>,rows:array<int,array<string,mixed>>}
      * @throws Exception|InvalidArgumentException
      */
@@ -521,6 +544,7 @@ final class ImportService
         }
 
         $firstRowHeader = (bool) ($options['firstRowHeader'] ?? true);
+        $this->tolerantNames = (bool) ($options['tolerantNames'] ?? true);
         // The certificate files of an archive upload, as their path in the archive => the unpacked
         // file; null when the file came on its own and the certificates cannot be attached.
         $archive = $options['archive'] ?? null;
@@ -632,7 +656,8 @@ final class ImportService
         $userId = $targetUserId;
         $memberName = '';
         if ($admin && $this->mappedMemberField($mapping) !== null) {
-            [$userId, $memberName] = $this->resolveMember($row, $mapping);
+            [$userId, $memberName, $memberMessages] = $this->resolveMember($row, $mapping);
+            array_push($messages, ...$memberMessages);
         }
 
         $values = array();
@@ -1061,7 +1086,8 @@ final class ImportService
      *
      * @param array<int,mixed> $row the cell values of the row
      * @param array<string,int> $mapping the column index of each mapped field
-     * @return array{0:int,1:string} the member's user id and the label the preview shows for them
+     * @return array{0:int,1:string,2:array<int,string>} the member's user id, the label the preview
+     *     shows for them and the messages the lookup adds to the row
      * @throws Exception|InvalidArgumentException if the row names no member, an unknown one or several
      */
     private function resolveMember(array $row, array $mapping): array
@@ -1094,8 +1120,16 @@ final class ImportService
             );
         }
 
+        $messages = array();
+        foreach ($found as $member) {
+            if (isset($member[2])) {
+                $messages[] = $member[2];
+            }
+        }
+
         // The name reads best in the preview; otherwise the most specific identifier is shown.
-        return $found['last_name'] ?? reset($found);
+        $member = $found['last_name'] ?? reset($found);
+        return array($member[0], $member[1], $messages);
     }
 
     /**
@@ -1104,7 +1138,8 @@ final class ImportService
      * @param array<int,mixed> $row the cell values of the row
      * @param array<string,int> $mapping the column index of each mapped field
      * @param string $field the identifier to look up: one of MEMBER_FIELDS or a profile_ field
-     * @return array{0:int,1:string}|null the member's user id and the value that named them
+     * @return array{0:int,1:string,2?:string}|null the member's user id, the value that named them and,
+     *     for a name that was not matched exactly, the message that says how it was matched
      * @throws Exception|InvalidArgumentException if the value names no member or several
      */
     private function memberByIdentifier(array $row, array $mapping, string $field): ?array
@@ -1118,7 +1153,7 @@ final class ImportService
             if ($first === '' || $last === '') {
                 throw new InvalidArgumentException('The row has no first and last name.');
             }
-            return array($this->memberByName($first, $last), trim($last . ', ' . $first));
+            return $this->memberByName($first, $last);
         }
 
         $value = $this->cell($row, $mapping[$field]);
@@ -1215,21 +1250,35 @@ final class ImportService
     }
 
     /**
-     * The one member of this organization with exactly this first and last name.
+     * The one member of this organization with this first and last name.
      *
      * Two members of the same name are not resolved to the first of them: §12 refuses to select an
      * ambiguous user silently, and a namesake is exactly the case where getting it wrong is
      * invisible afterwards.
      *
-     * @throws Exception|InvalidArgumentException
+     * Members often register for an event with umlauts or accents written differently, or with only
+     * one of their first names. A name that finds nobody exactly is therefore looked up again, unless
+     * that was switched off: first for another spelling of the same names ("Juergen Mitterhuber" for
+     * "Jürgen Mitterhuber"), then for a member whose first names include those of the file ("Lisa
+     * Wanka" for "Lisa Maria Wanka"). Each step takes a member only if exactly one matches, and the
+     * row reports how the member was found. An exact match always wins.
+     *
+     * Members who have left are found as well; whether the activity may be recorded for them is
+     * decided by assertMember() with the activity's date.
+     *
+     * @param string $first the first name as the row gives it
+     * @param string $last the last name as the row gives it
+     * @return array{0:int,1:string,2?:string} the member's user id, the name the preview shows for
+     *     them and, for a match that was not exact, the message that says how it was found
+     * @throws Exception|InvalidArgumentException if no member or several members have this name
      */
-    private function memberByName(string $first, string $last): int
+    private function memberByName(string $first, string $last): array
     {
         global $gCurrentOrgId, $gProfileFields;
 
-        $cacheKey = 'name' . chr(0) . $first . chr(0) . $last;
+        $cacheKey = 'name' . chr(0) . $first . chr(0) . $last . chr(0) . (int) $this->tolerantNames;
         if (!array_key_exists($cacheKey, $this->memberCache)) {
-            $ids = $this->db->queryPrepared(
+            $exact = $this->db->queryPrepared(
                 'SELECT DISTINCT usr.usr_id
                    FROM ' . TBL_USERS . ' AS usr
              INNER JOIN ' . TBL_USER_DATA . ' AS fn
@@ -1250,21 +1299,218 @@ final class ImportService
                 )
             )->fetchAll(PDO::FETCH_COLUMN);
 
-            if (count($ids) > 1) {
+            if (count($exact) > 1) {
                 throw new InvalidArgumentException(
                     'Several members of this organization are called "' . $first . ' ' . $last . '".'
                 );
             }
-            $this->memberCache[$cacheKey] = count($ids) === 1 ? (int) $ids[0] : null;
+            $match = count($exact) === 1 ? array((int) $exact[0], trim($last . ', ' . $first)) : null;
+
+            if ($match === null && $this->tolerantNames) {
+                $match = $this->memberByTolerantName($first, $last);
+            }
+            $this->memberCache[$cacheKey] = $match;
         }
 
-        $userId = $this->memberCache[$cacheKey];
-        if ($userId === null) {
+        $match = $this->memberCache[$cacheKey];
+        if ($match === null) {
             throw new InvalidArgumentException(
                 'No member of this organization is called "' . $first . ' ' . $last . '".'
             );
         }
-        return $userId;
+        return $match;
+    }
+
+    /**
+     * The member a name finds that matched nobody exactly: first by another spelling of the same
+     * names, then by only some of the first names. See memberByName().
+     *
+     * @param string $first the first name as the row gives it
+     * @param string $last the last name as the row gives it
+     * @return array{0:int,1:string,2:string}|null the member's user id, their name from the profile
+     *     and the message that says how they were found; null if nobody matches
+     * @throws Exception|InvalidArgumentException if several members match in the same step
+     */
+    private function memberByTolerantName(string $first, string $last): ?array
+    {
+        $members = $this->namedMembers();
+        $steps = array(
+            'The member was found by another spelling of the name' =>
+                static fn(array $member): bool => self::namesMatch($last, $member[1])
+                    && self::namesMatch($first, $member[0]),
+            'The member was found by part of the first name' =>
+                static fn(array $member): bool => self::namesMatch($last, $member[1])
+                    && self::firstNamesMatch($first, $member[0])
+        );
+
+        foreach ($steps as $message => $matches) {
+            $found = array_filter($members, $matches);
+            if (count($found) > 1) {
+                throw new InvalidArgumentException(
+                    'The name "' . $first . ' ' . $last . '" matches several members of this organization: '
+                    . implode('; ', array_map(
+                        static fn(array $member): string => $member[0] . ' ' . $member[1],
+                        $found
+                    )) . '.'
+                );
+            }
+            if (count($found) === 1) {
+                [$storedFirst, $storedLast] = reset($found);
+                return array(
+                    (int) array_key_first($found),
+                    trim($storedLast . ', ' . $storedFirst),
+                    $message . ': "' . $first . ' ' . $last . '" in the file, "' . $storedFirst . ' '
+                        . $storedLast . '" in the profile.'
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Every user who is or was a member of this organization, with their first and last name. Read
+     * once per import, for the names that no member has exactly.
+     *
+     * @return array<int,array{0:string,1:string}> the first and last name of each user, keyed by user id
+     * @throws Exception
+     */
+    private function namedMembers(): array
+    {
+        global $gCurrentOrgId, $gProfileFields;
+
+        if (!array_key_exists('named', $this->memberCache)) {
+            $members = array();
+            $statement = $this->db->queryPrepared(
+                'SELECT DISTINCT usr.usr_id, fn.usd_value AS first_name, ln.usd_value AS last_name
+                   FROM ' . TBL_USERS . ' AS usr
+             INNER JOIN ' . TBL_USER_DATA . ' AS fn
+                     ON fn.usd_usr_id = usr.usr_id AND fn.usd_usf_id = ?
+             INNER JOIN ' . TBL_USER_DATA . ' AS ln
+                     ON ln.usd_usr_id = usr.usr_id AND ln.usd_usf_id = ?
+             INNER JOIN ' . TBL_MEMBERS . ' AS mem ON mem.mem_usr_id = usr.usr_id
+             INNER JOIN ' . TBL_ROLES . ' AS rol ON rol.rol_id = mem.mem_rol_id
+             INNER JOIN ' . TBL_CATEGORIES . ' AS cat
+                     ON cat.cat_id = rol.rol_cat_id AND cat.cat_org_id = ?
+                  WHERE usr.usr_valid = true',
+                array(
+                    (int) $gProfileFields->getProperty('FIRST_NAME', 'usf_id'),
+                    (int) $gProfileFields->getProperty('LAST_NAME', 'usf_id'),
+                    (int) $gCurrentOrgId
+                )
+            );
+            while ($member = $statement->fetch()) {
+                $members[(int) $member['usr_id']] = array((string) $member['first_name'], (string) $member['last_name']);
+            }
+            $this->memberCache['named'] = $members;
+        }
+
+        return $this->memberCache['named'];
+    }
+
+    /**
+     * Whether two names are the same names, spelt perhaps differently: they have the same number of
+     * parts, and each part matches the one in the same place by namePartsMatch(). So "Juergen" and
+     * "Jurgen" match "Jürgen", "Strasser" matches "Straßer" and "Novak" matches "Novák", but "Anna"
+     * does not match "Anna Maria".
+     *
+     * @param string $given the name as the file gives it
+     * @param string $stored the name in the member's profile
+     */
+    public static function namesMatch(string $given, string $stored): bool
+    {
+        $givenParts = self::nameParts($given);
+        $storedParts = self::nameParts($stored);
+        if ($givenParts === array() || count($givenParts) !== count($storedParts)) {
+            return false;
+        }
+        foreach ($givenParts as $index => $part) {
+            if (!self::namePartsMatch($part, $storedParts[$index])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether the first names of a file name the member with the first names of a profile: every
+     * first name the file gives matches one of the member's first names by namePartsMatch(). A
+     * hyphen separates first names like a space, so "Anna", "Maria", "anna maria" and "Anna-Maria"
+     * all match "Anna Maria", but "Anna Lena" does not.
+     *
+     * @param string $given the first names as the file gives them
+     * @param string $stored the first names in the member's profile
+     */
+    public static function firstNamesMatch(string $given, string $stored): bool
+    {
+        $givenParts = self::nameParts($given);
+        $storedParts = self::nameParts($stored);
+        if ($givenParts === array()) {
+            return false;
+        }
+        foreach ($givenParts as $part) {
+            $found = false;
+            foreach ($storedParts as $storedPart) {
+                if (self::namePartsMatch($part, $storedPart)) {
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The single names of a name field, in lower case.
+     *
+     * @param string $name the name field, possibly with several names
+     * @return array<int,string> the names, split at spaces and hyphens
+     */
+    private static function nameParts(string $name): array
+    {
+        return preg_split('/[\s\-]+/u', mb_strtolower(trim($name)), -1, PREG_SPLIT_NO_EMPTY) ?: array();
+    }
+
+    /**
+     * Whether two single names in lower case are the same name, written perhaps with or without
+     * umlauts and accents. Each is compared in two plain spellings: with ä, ö and ü written as ae,
+     * oe and ue, and with every accent left out; ß is ss in both. They match if either spelling is
+     * the same. "jürgen" is therefore "juergen" and "jurgen", and "č" and "ć" are "c".
+     *
+     * @param string $given one name from the file, in lower case
+     * @param string $stored one name from the profile, in lower case
+     */
+    private static function namePartsMatch(string $given, string $stored): bool
+    {
+        if ($given === $stored) {
+            return true;
+        }
+        $umlauts = array('ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue');
+
+        return self::withoutAccents(strtr($given, $umlauts)) === self::withoutAccents(strtr($stored, $umlauts))
+            || self::withoutAccents($given) === self::withoutAccents($stored);
+    }
+
+    /**
+     * A name in lower case with its accents left out: "novák" becomes "novak", "straße" "strasse".
+     * The intl extension decomposes every accented letter, if it is installed; the letters of
+     * PLAIN_LETTERS are covered without it as well.
+     *
+     * @param string $name the name, in lower case
+     */
+    private static function withoutAccents(string $name): string
+    {
+        $name = strtr($name, self::PLAIN_LETTERS);
+        if (class_exists('Normalizer')) {
+            $decomposed = \Normalizer::normalize($name, \Normalizer::FORM_D);
+            if (is_string($decomposed)) {
+                $name = (string) preg_replace('/\p{Mn}+/u', '', $decomposed);
+            }
+        }
+        return $name;
     }
 
     /**

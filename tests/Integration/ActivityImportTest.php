@@ -648,6 +648,115 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->assertSame(1, $this->countActivities());
     }
 
+    public function testAMemberFoundByPartOfTheFirstNameIsMarkedOnTheRow(): void
+    {
+        $member = $this->createMember('req_imp_partial');
+        $this->nameMember($member['usr_id'], 'Anna Maria', 'Partial');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Anna', 'Partial', 'First aid', '2026-03-01')
+        ));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertSame('Partial, Anna Maria', $result['rows'][0]['member']);
+        $this->assertStringContainsString('part of the first name', $this->messages($result));
+    }
+
+    public function testAMemberFoundByAnotherSpellingIsMarkedOnTheRow(): void
+    {
+        $member = $this->createMember('req_imp_spelling');
+        $this->nameMember($member['usr_id'], 'Jürgen', 'Straßer');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Juergen', 'Strasser', 'First aid', '2026-03-01')
+        ));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertSame('Straßer, Jürgen', $result['rows'][0]['member']);
+        $this->assertStringContainsString('another spelling', $this->messages($result));
+    }
+
+    public function testAnotherSpellingIsTriedBeforePartOfTheFirstNames(): void
+    {
+        $spelling = $this->createMember('req_imp_spelling_first');
+        $partial = $this->createMember('req_imp_partial_second');
+        $this->nameMember($spelling['usr_id'], 'Jürgen', 'Order');
+        $this->nameMember($partial['usr_id'], 'Jürgen Hans', 'Order');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Juergen', 'Order', 'First aid', '2026-03-01')
+        ));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertSame('Order, Jürgen', $result['rows'][0]['member']);
+    }
+
+    public function testAnExactNameWinsOverAPartialOne(): void
+    {
+        $exact = $this->createMember('req_imp_exact');
+        $longer = $this->createMember('req_imp_longer');
+        $this->nameMember($exact['usr_id'], 'Anna', 'Exact');
+        $this->nameMember($longer['usr_id'], 'Anna Maria', 'Exact');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Anna', 'Exact', 'First aid', '2026-03-01')
+        ));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertSame('', $this->messages($result));
+        $this->assertSame(1, (int) $this->getDatabase()->queryPrepared(
+            'SELECT COUNT(*) FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id = ?',
+            array($exact['usr_id'])
+        )->fetchColumn());
+    }
+
+    public function testAPartialFirstNameOfSeveralMembersIsReportedAndNotGuessed(): void
+    {
+        $first = $this->createMember('req_imp_partial_a');
+        $second = $this->createMember('req_imp_partial_b');
+        $this->nameMember($first['usr_id'], 'Anna Maria', 'Twofold');
+        $this->nameMember($second['usr_id'], 'Anna Lena', 'Twofold');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Anna', 'Twofold', 'First aid', '2026-03-01')
+        ));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['error']);
+        $this->assertStringContainsString('matches several members', $this->messages($result));
+        $this->assertSame(0, $this->countActivities());
+    }
+
+    public function testPartialFirstNamesCanBeSwitchedOff(): void
+    {
+        $member = $this->createMember('req_imp_exact_only');
+        $this->nameMember($member['usr_id'], 'Anna Maria', 'Strict');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Anna', 'Strict', 'First aid', '2026-03-01')
+        ));
+
+        $result = $this->import($file, array('tolerantNames' => false));
+
+        $this->assertSame(1, $result['summary']['error']);
+        $this->assertStringContainsString('No member of this organization is called', $this->messages($result));
+    }
+
     public function testAnUnknownProviderIsAnErrorRatherThanANewProvider(): void
     {
         $member = $this->createMember('req_imp_prov');

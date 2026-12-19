@@ -119,6 +119,15 @@ class ImportPresenter extends RequirementsPresenter
             'property' => FormPresenter::FIELD_REQUIRED,
             'helpTextId' => 'PLG_REQUIREMENTS_IMPORT_DUPLICATES_HELP'
         ));
+        // Only an administrator's file names the members; a member's rows are their own.
+        if ($this->isAdmin()) {
+            $form->addCheckbox(
+                'tolerant_names',
+                $gL10n->get('PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES'),
+                true,
+                array('helpTextId' => 'PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES_HELP')
+            );
+        }
 
         $form->addSubmitButton('adm_button_next', $gL10n->get('SYS_NEXT'), array('icon' => 'bi-arrow-right'));
 
@@ -572,7 +581,7 @@ class ImportPresenter extends RequirementsPresenter
     /**
      * The wizard state, or a refusal if the operator arrived at a later step directly.
      *
-     * @return array{rows:array<int,array<int,mixed>>,firstRowHeader:bool,duplicates:string}
+     * @return array{rows:array<int,array<int,mixed>>,firstRowHeader:bool,duplicates:string,tolerantNames?:bool}
      * @throws Exception
      */
     public static function state(): array
