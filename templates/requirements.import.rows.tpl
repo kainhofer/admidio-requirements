@@ -25,7 +25,7 @@
             </thead>
             <tbody>
                 {foreach $rows as $row}
-                    <tr class="{if $row.status eq 'error'}table-danger{elseif $row.status eq 'skip'}table-warning{/if}">
+                    <tr class="{if $row.status eq 'error'}table-danger{elseif $row.status eq 'skip'}table-warning{elseif $row.status eq 'update' or $row.status eq 'updated'}table-info{/if}">
                         <td>{$row.row}</td>
                         <td>{$row.statusText}</td>
                         <td style="word-break: break-word;">{$row.member nofilter}</td>

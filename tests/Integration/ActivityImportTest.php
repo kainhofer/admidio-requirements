@@ -2,8 +2,11 @@
 namespace AdmidioPlugin\Requirements\Tests\Integration;
 
 use AdmidioPlugin\Requirements\Database\RequirementsTables;
+use AdmidioPlugin\Requirements\Entity\Activity;
 use AdmidioPlugin\Requirements\Entity\Provider;
 use AdmidioPlugin\Requirements\Entity\RequirementType;
+use AdmidioPlugin\Requirements\RequirementsPlugin;
+use AdmidioPlugin\Requirements\Service\ActivityService;
 use AdmidioPlugin\Requirements\Service\ImportService;
 use AdmidioPlugin\Requirements\Service\ProviderService;
 use AdmidioPlugin\Requirements\Service\RequirementTypeService;
@@ -83,6 +86,204 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         // a yearly requirement, so the first day of 2026.
         $this->assertSame('2026-01-01', $rows[0]['rac_period_reference']);
         $this->assertSame(4.5, (float) $rows[1]['rac_credits_claimed']);
+    }
+
+    /**
+     * A row that repeats an existing activity updates it under the policy "update": the same
+     * activity, with the columns the row fills in. An empty cell and a requirement the row does not
+     * credit leave what the activity has.
+     */
+    public function testARepeatedRowUpdatesTheExistingActivity(): void
+    {
+        $member = $this->createMember('req_imp_update');
+        $cpd = $this->createRequirement('CPD', $member['rol_id'], 20.0);
+        $idd = $this->createRequirement('IDD', $member['rol_id'], 20.0);
+        $cpdShort = (string) $cpd->getValue('rqt_short_name');
+        $iddShort = (string) $idd->getValue('rqt_short_name');
+
+        $first = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'end_date', 'location', 'credit_' . $cpdShort, 'credit_' . $iddShort),
+            array('req_imp_update', 'Seminar', '2026-12-09', '2026-12-10', 'Vienna', '4', '4')
+        )));
+        $this->assertSame(1, $first['summary']['create'], $this->messages($first));
+
+        $second = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'end_date', 'location', 'description', 'credit_' . $cpdShort, 'credit_' . $iddShort),
+            array('req_imp_update', 'Seminar', '2026-12-09', '', 'Graz', 'Afternoon added', '6', '')
+        )), array('duplicates' => 'update'));
+
+        $this->assertSame(0, $second['summary']['error'], $this->messages($second));
+        $this->assertSame(array('create' => 0, 'update' => 1), array_intersect_key($second['summary'], array('create' => 0, 'update' => 0)));
+        $this->assertSame('updated', $second['rows'][0]['status']);
+        $this->assertSame($first['rows'][0]['uuid'], $second['rows'][0]['uuid'], 'The existing activity is the one written.');
+
+        $activity = $this->getDatabase()->queryPrepared(
+            'SELECT rqa_id, rqa_end_date, rqa_location, rqa_description FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id = ?',
+            array($member['usr_id'])
+        )->fetchAll(\PDO::FETCH_ASSOC);
+        $this->assertCount(1, $activity, 'No second activity.');
+        $this->assertSame('2026-12-10', $activity[0]['rqa_end_date'], 'An empty cell leaves the end date.');
+        $this->assertSame('Graz', $activity[0]['rqa_location']);
+        $this->assertSame('Afternoon added', $activity[0]['rqa_description']);
+
+        $credits = (new ActivityService($this->getDatabase()))->creditsForActivity((int) $activity[0]['rqa_id']);
+        $this->assertSame(6.0, (float) $credits[(int) $cpd->getValue('rqt_id')]['rac_credits_claimed']);
+        $this->assertSame(4.0, (float) $credits[(int) $idd->getValue('rqt_id')]['rac_credits_claimed'],
+            'A requirement the row does not credit keeps its credit.');
+    }
+
+    /**
+     * With several existing activities to choose from, the row cannot say which one it updates.
+     */
+    public function testARowMatchingSeveralActivitiesIsNotUpdated(): void
+    {
+        $this->createMember('req_imp_update_two');
+        $file = $this->csv(array(
+            array('user_login', 'title', 'begin_date'),
+            array('req_imp_update_two', 'Seminar', '2026-12-09')
+        ));
+        $this->import($file);
+        $this->import($file);
+
+        $result = $this->import($file, array('duplicates' => 'update'));
+
+        $this->assertSame('error', $result['rows'][0]['status']);
+        $this->assertStringContainsString('matches 2 existing activities', $result['rows'][0]['messages'][0]);
+    }
+
+    /**
+     * A source key identifies the activity, so an update may correct the title and begin date that
+     * would identify a row without a key. The key and the member stay as they are.
+     */
+    public function testAnUpdateBySourceKeyCorrectsTitleAndBeginDate(): void
+    {
+        $member = $this->createMember('req_imp_update_key');
+        $first = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'source_key'),
+            array('req_imp_update_key', 'Fisrt aid', '2026-03-01', 'EXT-0815')
+        )));
+        $this->assertSame(1, $first['summary']['create'], $this->messages($first));
+
+        $result = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'source_key'),
+            array('req_imp_update_key', 'First aid', '2026-03-02', 'EXT-0815')
+        )), array('duplicates' => 'update'));
+
+        $this->assertSame(1, $result['summary']['update'], $this->messages($result));
+        $row = $this->getDatabase()->queryPrepared(
+            'SELECT rqa_user_id, rqa_title, rqa_begin_date, rqa_source_key FROM ' . RequirementsTables::activities()
+            . ' WHERE rqa_uuid = ?',
+            array($first['rows'][0]['uuid'])
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('First aid', $row['rqa_title']);
+        $this->assertSame('2026-03-02', $row['rqa_begin_date']);
+        $this->assertSame('EXT-0815', $row['rqa_source_key']);
+        $this->assertSame((int) $member['usr_id'], (int) $row['rqa_user_id']);
+        $this->assertSame(1, $this->countActivities());
+    }
+
+    /**
+     * A source key is recognised across members, but an update never moves an activity to another
+     * member: a row naming a different member than the activity of its key is an error.
+     */
+    public function testAnUpdateBySourceKeyDoesNotChangeAnotherMembersActivity(): void
+    {
+        $owner = $this->createMember('req_imp_key_owner');
+        $this->createMember('req_imp_key_other');
+        $first = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'source_key'),
+            array('req_imp_key_owner', 'First aid', '2026-03-01', 'EXT-0816')
+        )));
+        $this->assertSame(1, $first['summary']['create'], $this->messages($first));
+
+        $result = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'location', 'source_key'),
+            array('req_imp_key_other', 'First aid', '2026-03-01', 'Graz', 'EXT-0816')
+        )), array('duplicates' => 'update'));
+
+        $this->assertSame('error', $result['rows'][0]['status']);
+        $this->assertStringContainsString('another member', $this->messages($result));
+        $row = $this->getDatabase()->queryPrepared(
+            'SELECT rqa_user_id, rqa_location FROM ' . RequirementsTables::activities() . ' WHERE rqa_uuid = ?',
+            array($first['rows'][0]['uuid'])
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame((int) $owner['usr_id'], (int) $row['rqa_user_id']);
+        $this->assertNull($row['rqa_location']);
+    }
+
+    /**
+     * A member updates an activity only where the activity form would let them change it.
+     */
+    public function testAMemberCannotUpdateAnActivityTheyMayNotChange(): void
+    {
+        global $gCurrentOrgId;
+
+        $this->enablePluginForCurrentOrganization(array(
+            RequirementsPlugin::SETTING_ACTIVITY_OWNER_EDIT_POLICY => RequirementsPlugin::EDIT_POLICY_UNTIL_SUBMITTED
+        ));
+        $member = $this->createMember('req_imp_update_locked');
+        (new ActivityService($this->getDatabase()))->save(new Activity($this->getDatabase()), array(
+            'rqa_title' => 'Seminar', 'rqa_begin_date' => '2026-12-09', 'rqa_status' => 'submitted'
+        ), $member['usr_id']);
+
+        $file = $this->csv(array(
+            array('title', 'begin_date', 'location'),
+            array('Seminar', '2026-12-09', 'Graz')
+        ));
+        $user = $this->loadUserInOrganization($member['usr_id'], (int) $gCurrentOrgId);
+        $result = $this->withCurrentUser($user, (int) $gCurrentOrgId, true, function () use ($file): array {
+            return $this->import($file, array('duplicates' => 'update'));
+        });
+
+        $this->assertSame('error', $result['rows'][0]['status']);
+        $this->assertStringContainsString('may not be changed', $result['rows'][0]['messages'][0]);
+    }
+
+    /**
+     * The preview says which rows would update an activity, and changes nothing.
+     */
+    public function testThePreviewReportsAnUpdateWithoutWriting(): void
+    {
+        $member = $this->createMember('req_imp_update_preview');
+        $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'location'),
+            array('req_imp_update_preview', 'Seminar', '2026-12-09', 'Vienna')
+        )));
+
+        $service = new ImportService($this->getDatabase());
+        $rows = $service->readFile($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'location'),
+            array('req_imp_update_preview', 'Seminar', '2026-12-09', 'Graz')
+        )));
+        $result = $service->analyse($rows, $service->resolveMapping($rows), array('duplicates' => 'update'));
+
+        $this->assertSame('update', $result['rows'][0]['status']);
+        $this->assertSame(1, $result['summary']['update']);
+        $this->assertSame('Vienna', $this->getDatabase()->queryPrepared(
+            'SELECT rqa_location FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id = ?',
+            array($member['usr_id'])
+        )->fetchColumn());
+    }
+
+    /**
+     * The duplicate column decides for its own row, "update" included.
+     */
+    public function testTheDuplicateColumnMayAskForAnUpdate(): void
+    {
+        $this->createMember('req_imp_update_column');
+        $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date'),
+            array('req_imp_update_column', 'Seminar', '2026-12-09'),
+            array('req_imp_update_column', 'Workshop', '2026-12-10')
+        )));
+
+        $result = $this->import($this->csv(array(
+            array('user_login', 'title', 'begin_date', 'duplicate'),
+            array('req_imp_update_column', 'Seminar', '2026-12-09', 'update'),
+            array('req_imp_update_column', 'Workshop', '2026-12-10', '')
+        )), array('duplicates' => 'skip'));
+
+        $this->assertSame(array('updated', 'skip'), array_column($result['rows'], 'status'));
     }
 
     /**

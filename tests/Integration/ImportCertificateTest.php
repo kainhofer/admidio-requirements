@@ -113,6 +113,38 @@ final class ImportCertificateTest extends RequirementsDatabaseTestCase
     }
 
     /**
+     * An update attaches the certificates the activity does not have yet, and leaves out one it
+     * already has under the same name, so importing the same archive again adds no copies.
+     */
+    public function testAnUpdateAttachesOnlyTheCertificatesTheActivityLacks(): void
+    {
+        $member = $this->createMember('req_imp_cert_update');
+        $this->import($this->extract(array(
+            'activities.csv' => "title,begin_date,certificates\nSeminar,2026-12-09,first.pdf\n",
+            'first.pdf' => self::PDF
+        )), $member['usr_id']);
+
+        $service = new ImportService($this->getDatabase());
+        $archive = $this->extract(array(
+            'activities.csv' => "title,begin_date,certificates\nSeminar,2026-12-09,first.pdf; second.pdf\n",
+            'first.pdf' => self::PDF,
+            'second.pdf' => self::PDF
+        ));
+        $rows = $service->readFile($archive['spreadsheet']);
+        $result = $service->import($rows, $service->resolveMapping($rows), array(
+            'duplicates' => 'update',
+            'userId' => $member['usr_id'],
+            'archive' => $archive['files']
+        ));
+
+        $this->assertSame('updated', $result['rows'][0]['status'], json_encode($result['rows']));
+        $this->assertSame(array('second.pdf'), $result['rows'][0]['certificates']);
+        $this->assertStringContainsString('first.pdf: the activity already has this certificate',
+            implode(' ', $result['rows'][0]['messages']));
+        $this->assertSame(array('first.pdf', 'second.pdf'), $this->storedNames());
+    }
+
+    /**
      * The archive the export writes is the archive the import takes: the activities and their
      * certificates come back as they were, the awkward file names included.
      */

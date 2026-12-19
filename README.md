@@ -68,7 +68,13 @@ therefore an own menu entry; its texts are available in English and German (both
   of the plugin are not reviewers by being administrators. Reviews are mailed to the member and the
   reviewer. Without reviews the page lists the coverage of every member per requirement and period.
 * **Import:** a wizard reads a CSV or spreadsheet of activities and their credits (file, column
-  mapping, preview, import, result). Rows that were imported before are recognised and skipped.
+  mapping, preview, import, result). Rows that were imported before are recognised; you choose
+  whether they are skipped, imported again, or update the existing activity. A row with a source key
+  is recognised by that key within the organisation; a row without one by the same member, title and
+  begin date (MySQL and MariaDB compare the title without regard to upper and lower case). An update
+  changes the filled-in cells only. It never changes the member or the source key, and without a
+  source key the title and begin date stay too. A row matching several activities, or an activity of
+  another member, is reported instead of updated.
 * **Certificate files:** optionally members attach the certificate they received to an activity. The
   files are stored below `adm_my_files/` and can only be read through the plugin, which checks the
   permission.

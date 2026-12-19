@@ -113,7 +113,8 @@ class ImportPresenter extends RequirementsPresenter
         // before the wizard will move on.
         $form->addSelectBox('duplicates', $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES'), array(
             'skip' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_SKIP'),
-            'create' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_CREATE')
+            'create' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_CREATE'),
+            'update' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES_UPDATE')
         ), array(
             'property' => FormPresenter::FIELD_REQUIRED,
             'helpTextId' => 'PLG_REQUIREMENTS_IMPORT_DUPLICATES_HELP'
@@ -345,7 +346,7 @@ class ImportPresenter extends RequirementsPresenter
         $this->assignSmartyVariable('truncated', count($shown) < count($result['rows'])
             ? $gL10n->get('PLG_REQUIREMENTS_IMPORT_TRUNCATED', array(count($shown), count($result['rows'])))
             : '');
-        $this->assignSmartyVariable('summary', $gL10n->get(
+        $summary = $gL10n->get(
             $written ? 'PLG_REQUIREMENTS_IMPORT_SUMMARY_DONE' : 'PLG_REQUIREMENTS_IMPORT_SUMMARY',
             array(
                 $result['summary']['rows'],
@@ -353,7 +354,15 @@ class ImportPresenter extends RequirementsPresenter
                 $result['summary']['skip'],
                 $result['summary']['error']
             )
-        ));
+        );
+        // Updates have a sentence of their own, so the summary of an import without any keeps its words.
+        if (($result['summary']['update'] ?? 0) > 0) {
+            $summary .= ' ' . $gL10n->get(
+                $written ? 'PLG_REQUIREMENTS_IMPORT_SUMMARY_UPDATED' : 'PLG_REQUIREMENTS_IMPORT_SUMMARY_UPDATES',
+                array($result['summary']['update'])
+            );
+        }
+        $this->assignSmartyVariable('summary', $summary);
         $this->assignSmartyVariable('hasErrors', $result['summary']['error'] > 0);
         $this->assignSmartyVariable('messageNoData', $gL10n->get('SYS_NO_ENTRIES'));
         $this->assignSmartyVariable('activitiesUrl', $this->pageUrl('index.php'));
@@ -553,6 +562,8 @@ class ImportPresenter extends RequirementsPresenter
         return match ($status) {
             'create' => 'PLG_REQUIREMENTS_IMPORT_STATUS_CREATE',
             'imported' => 'PLG_REQUIREMENTS_IMPORT_STATUS_IMPORTED',
+            'update' => 'PLG_REQUIREMENTS_IMPORT_STATUS_UPDATE',
+            'updated' => 'PLG_REQUIREMENTS_IMPORT_STATUS_UPDATED',
             'skip' => 'PLG_REQUIREMENTS_IMPORT_STATUS_SKIPPED',
             default => 'PLG_REQUIREMENTS_IMPORT_STATUS_ERROR'
         };

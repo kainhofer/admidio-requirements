@@ -204,7 +204,7 @@ final class RequirementsCliRegistrationTest extends RequirementsUnitTestCase
 
         $this->assertArrayHasKey('duplicates', $options);
         $this->assertTrue((bool) $options['duplicates']['required']);
-        $this->assertSame(array('skip', 'create'), $options['duplicates']['values']);
+        $this->assertSame(array('skip', 'create', 'update'), $options['duplicates']['values']);
     }
 
     /**

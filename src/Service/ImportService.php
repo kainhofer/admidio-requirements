@@ -103,8 +103,13 @@ final class ImportService
         'comments' => 'rqa_comments'
     );
 
-    /** @var array<int,string> */
-    public const DUPLICATE_POLICIES = array('skip', 'create');
+    /**
+     * What happens to a row that repeats an existing activity: it is skipped, imported as another
+     * activity, or it updates the existing one.
+     *
+     * @var array<int,string>
+     */
+    public const DUPLICATE_POLICIES = array('skip', 'create', 'update');
 
     /*
      * The §12 limits. A spreadsheet is parsed entirely in memory before a single row is looked at,
@@ -519,7 +524,7 @@ final class ImportService
         $archive = $options['archive'] ?? null;
         $fileService = new ActivityFileService($this->db);
         $result = array(
-            'summary' => array('rows' => 0, 'create' => 0, 'skip' => 0, 'error' => 0, 'credits' => 0),
+            'summary' => array('rows' => 0, 'create' => 0, 'update' => 0, 'skip' => 0, 'error' => 0, 'credits' => 0),
             'rows' => array()
         );
 
@@ -551,11 +556,11 @@ final class ImportService
                 $report['duplicates'] = $resolved['duplicates'];
                 $report['certificates'] = array_column($resolved['certificates'], 'name');
                 $report['messages'] = $resolved['messages'];
-                $report['status'] = $resolved['skip'] ? 'skip' : 'create';
+                $report['status'] = $resolved['skip'] ? 'skip' : ($resolved['update'] !== null ? 'update' : 'create');
 
                 if ($write && !$resolved['skip']) {
                     $report['uuid'] = $this->persist($resolved);
-                    $report['status'] = 'imported';
+                    $report['status'] = $resolved['update'] !== null ? 'updated' : 'imported';
 
                     // The certificates follow the committed row, as they follow the save of the
                     // activity form: a file refused now - the preview checked them all, so only a
@@ -587,7 +592,7 @@ final class ImportService
             } elseif ($report['status'] === 'skip') {
                 ++$result['summary']['skip'];
             } else {
-                ++$result['summary']['create'];
+                ++$result['summary'][in_array($report['status'], array('update', 'updated'), true) ? 'update' : 'create'];
                 $result['summary']['credits'] += count($report['credits']);
             }
             $result['rows'][] = $report;
@@ -608,7 +613,8 @@ final class ImportService
      * @param array<string,int> $mapping
      * @return array{values:array<string,mixed>,userId:?int,memberName:string,
      *               credits:array<int,array<string,mixed>>,duplicates:array<int,string>,
-     *               skip:bool,messages:array<int,string>}
+     *               skip:bool,update:?string,messages:array<int,string>}
+     *     update is the UUID of the existing activity the row updates, or null
      * @throws Exception|InvalidArgumentException
      */
     private function resolveRow(
@@ -718,6 +724,7 @@ final class ImportService
             ? array()
             : $this->findDuplicates($userId, $title, (string) $values['rqa_begin_date'], $sourceKey);
         $skip = false;
+        $update = null;
         if ($duplicates !== array()) {
             $skip = $policy === 'skip';
             $messages[] = $sourceKey === ''
@@ -725,6 +732,15 @@ final class ImportService
                     . count($duplicates) . ').'
                 : 'An activity with the source key "' . $sourceKey . '" already exists ('
                     . count($duplicates) . ').';
+            if ($policy === 'update') {
+                [$update, $values, $certificates] = $this->prepareUpdate(
+                    $duplicates,
+                    $userId,
+                    $values,
+                    $certificates,
+                    $messages
+                );
+            }
         }
 
         return array(
@@ -735,19 +751,102 @@ final class ImportService
             'certificates' => $certificates,
             'duplicates' => $duplicates,
             'skip' => $skip,
+            'update' => $update,
             'messages' => $messages
         );
     }
 
     /**
-     * Write one resolved row: the activity and every credit of it, in one transaction.
+     * Check that a row may update the existing activity it repeats, and narrow what it writes to
+     * what the row actually says.
+     *
+     * Only one existing activity can be updated: with several candidates the row cannot tell which
+     * one it means, and picking one would be the guess REQ-DEC-008 rules out. The importing user
+     * must be allowed to edit that activity, exactly as on the activity form. A source key is matched
+     * across all members, but an update never moves an activity to another member, so an activity of
+     * another member than the one the row names is not updated either.
+     *
+     * An empty cell leaves the field of the existing activity as it is, like an empty credit cell
+     * leaves the credit: a list that has no end date for a row does not mean the end date is gone.
+     * A certificate the activity already has under the same name is not attached a second time.
+     *
+     * @param array<int,string> $duplicates UUIDs of the existing activities the row repeats
+     * @param int $userId ID of the member the row is assigned to
+     * @param array<string,mixed> $values the activity values the row resolved to
+     * @param array<int,array{name:string,path:string}> $certificates the certificate files the row names
+     * @param array<int,string> $messages the row's messages, which a left-out certificate is added to
+     * @return array{0:string,1:array<string,mixed>,2:array<int,array{name:string,path:string}>} the UUID of
+     *     the activity to update, the values to write and the certificates to attach
+     * @throws Exception|InvalidArgumentException if the row matches several activities, one of another member or one that may not be changed
+     */
+    private function prepareUpdate(
+        array $duplicates,
+        int $userId,
+        array $values,
+        array $certificates,
+        array &$messages
+    ): array {
+        if (count($duplicates) > 1) {
+            throw new InvalidArgumentException(
+                'The row matches ' . count($duplicates) . ' existing activities, so it is not clear which one to update.'
+            );
+        }
+
+        $activity = new Activity($this->db);
+        $activity->readDataByUuid($duplicates[0]);
+        if ((int) $activity->getValue('rqa_user_id') !== $userId) {
+            throw new InvalidArgumentException(
+                'The source key belongs to an activity of another member, so it is not updated.'
+            );
+        }
+        if (!$activity->isEditable()) {
+            throw new InvalidArgumentException('The existing activity may not be changed.');
+        }
+
+        $values = array_filter(
+            $values,
+            static fn(mixed $value, string $column): bool => $column !== 'rqa_source_key' && $value !== null && $value !== '',
+            ARRAY_FILTER_USE_BOTH
+        );
+
+        if ($certificates !== array() && ActivityFileService::isEnabled()) {
+            $attached = array_map(
+                'strtolower',
+                array_column(
+                    (new ActivityFileService($this->db))->listForActivities(array((int) $activity->getValue('rqa_id')))
+                        [(int) $activity->getValue('rqa_id')] ?? array(),
+                    'raf_name'
+                )
+            );
+            $certificates = array_values(array_filter(
+                $certificates,
+                static function (array $certificate) use ($attached, &$messages): bool {
+                    if (in_array(strtolower($certificate['name']), $attached, true)) {
+                        $messages[] = $certificate['name'] . ': the activity already has this certificate.';
+                        return false;
+                    }
+                    return true;
+                }
+            ));
+        }
+
+        $messages[] = 'The existing activity is updated with the values of this row.';
+
+        return array($duplicates[0], $values, $certificates);
+    }
+
+    /**
+     * Write one resolved row: the activity and every credit of it, in one transaction. The activity
+     * is a new one, or the existing one the row updates; an update changes the credits the row names
+     * and leaves the other credits of the activity as they are.
      *
      * The writes go through `ActivityService`, so the permission checks, the date validation and the
      * changelog entries are the ones the activity form produces. The transaction around them has the
      * same shape as `saveWithCredits()`; it is repeated rather than reused because the periods here
      * are already resolved dates rather than the raw values of a period control.
      *
-     * @param array<string,mixed> $resolved
+     * @param array<string,mixed> $resolved the row as resolveRow() returned it
+     * @return string the UUID of the written activity
      * @throws Exception
      */
     private function persist(array $resolved): string
@@ -755,11 +854,15 @@ final class ImportService
         $service = new ActivityService($this->db);
         $activity = new Activity($this->db);
 
-        // The source key is the import's own bookkeeping rather than something a member may edit,
-        // so ActivityService::save() does not accept it. Setting it on the record beforehand lets
-        // that one save() write it, instead of a second save producing a second changelog entry
-        // for what is one creation.
-        if (($resolved['values']['rqa_source_key'] ?? null) !== null) {
+        if (($resolved['update'] ?? null) !== null) {
+            // An update writes into the activity the row repeats; save() checks again that the user
+            // may edit it.
+            $activity->readDataByUuid((string) $resolved['update']);
+        } elseif (($resolved['values']['rqa_source_key'] ?? null) !== null) {
+            // The source key is the import's own bookkeeping rather than something a member may edit,
+            // so ActivityService::save() does not accept it. Setting it on the record beforehand lets
+            // that one save() write it, instead of a second save producing a second changelog entry
+            // for what is one creation.
             $activity->setValue('rqa_source_key', $resolved['values']['rqa_source_key']);
         }
 

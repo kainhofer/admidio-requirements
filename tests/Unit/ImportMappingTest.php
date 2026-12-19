@@ -304,9 +304,9 @@ final class ImportMappingTest extends RequirementsUnitTestCase
         $this->assertSame(250000, ImportService::MAX_CELLS);
     }
 
-    public function testTheDuplicatePolicyHasExactlyTheTwoDocumentedAnswers(): void
+    public function testTheDuplicatePolicyHasExactlyTheThreeDocumentedAnswers(): void
     {
-        // REQ-DEC-008: skip or create, and nothing that could serve as a silent default.
-        $this->assertSame(array('skip', 'create'), ImportService::DUPLICATE_POLICIES);
+        // REQ-DEC-008: skip, create or update, and nothing that could serve as a silent default.
+        $this->assertSame(array('skip', 'create', 'update'), ImportService::DUPLICATE_POLICIES);
     }
 }

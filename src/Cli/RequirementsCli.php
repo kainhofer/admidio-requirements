@@ -662,6 +662,7 @@ final class RequirementsCli
             'begin' => '',
             'credits' => $result['summary']['credits'] . ' credits',
             'messages' => ($commit ? 'imported ' : 'to create ') . $result['summary']['create']
+                . ', updated ' . $result['summary']['update']
                 . ', skipped ' . $result['summary']['skip']
                 . ', errors ' . $result['summary']['error']
         );
