@@ -137,8 +137,10 @@
   <string name="PLG_REQUIREMENTS_ORGANIZATION_REQUIREMENTS_MEMBER_DESC">Was die Organisation über deine aktuellen Rollen von dir verlangt.</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_EARLIER">Frühere Zeiträume</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_HEADLINE">Anforderungserfüllung</string>
+  <string name="PLG_REQUIREMENTS_OVERVIEW_HEADLINE_OF">Anforderungserfüllung von #VAR1#</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_LATER">Spätere Zeiträume</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_NONE">Für deine aktuellen Rollen ist keine Anforderung hinterlegt.</string>
+  <string name="PLG_REQUIREMENTS_OVERVIEW_NONE_OF">Für die aktuellen Rollen von #VAR1# ist keine Anforderung hinterlegt.</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_PREVIOUS_YEARS">Frühere Zeiträume in der Übersicht</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_PREVIOUS_YEARS_DESC">Anzahl der Zeiträume vor dem laufenden, die in der Erfüllungsübersicht über der Aktivitätenliste angezeigt werden. Die Einheit richtet sich nach der jeweiligen Anforderung (Jahr, Quartal, Monat oder Woche).</string>
   <string name="PLG_REQUIREMENTS_OWN_NONE">Du hast noch keine eigenen Anforderungen angelegt.</string>

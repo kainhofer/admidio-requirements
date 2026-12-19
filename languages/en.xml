@@ -137,8 +137,10 @@
   <string name="PLG_REQUIREMENTS_ORGANIZATION_REQUIREMENTS_MEMBER_DESC">What the organization asks of you through your current roles.</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_EARLIER">Earlier periods</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_HEADLINE">Requirement fulfilment</string>
+  <string name="PLG_REQUIREMENTS_OVERVIEW_HEADLINE_OF">Requirement fulfilment of #VAR1#</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_LATER">Later periods</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_NONE">No requirement is assigned to your current roles.</string>
+  <string name="PLG_REQUIREMENTS_OVERVIEW_NONE_OF">No requirement is assigned to the current roles of #VAR1#.</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_PREVIOUS_YEARS">Previous periods in the overview</string>
   <string name="PLG_REQUIREMENTS_OVERVIEW_PREVIOUS_YEARS_DESC">Number of periods before the running one shown in the fulfilment overview above the activity list. The unit follows each requirement (year, quarter, month or week).</string>
   <string name="PLG_REQUIREMENTS_OWN_NONE">You have not defined any requirements of your own yet.</string>

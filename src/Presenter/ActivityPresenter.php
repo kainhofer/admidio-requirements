@@ -40,9 +40,12 @@ class ActivityPresenter extends RequirementsPresenter
      *
      * @param array<int,array<string,mixed>> $overview as FulfilmentService::coverageHistoryForUser() returns it
      * @param array<int,array<string,mixed>> $types the requirement types the member sees
+     * @param Plugin $plugin the requirements plugin, which builds the address of the activity list
+     * @param string $userUuid the member the overview is of, when that is not the current user: the
+     *                         links then narrow the list to that member's activities
      * @return array<int,array<string,mixed>>
      */
-    public static function linkOverview(array $overview, array $types, Plugin $plugin): array
+    public static function linkOverview(array $overview, array $types, Plugin $plugin, string $userUuid = ''): array
     {
         $uuids = array_column($types, 'rqt_uuid', 'rqt_id');
         $parents = array_column($types, 'rqt_parent_id', 'rqt_id');
@@ -59,7 +62,8 @@ class ActivityPresenter extends RequirementsPresenter
                         'mode' => 'list',
                         'requirement' => $uuid,
                         'period' => $periodRow['periodReference'],
-                        'period_to' => $periodRow['periodTo'] ?? ''
+                        'period_to' => $periodRow['periodTo'] ?? '',
+                        'user' => $userUuid
                     ), static fn($value): bool => $value !== ''));
             }
         }
@@ -193,16 +197,6 @@ class ActivityPresenter extends RequirementsPresenter
     ): array {
         global $gDb, $gProfileFields, $gSettingsManager;
 
-        $selectedType = null;
-        if ($requirementUuid !== '') {
-            foreach ((new RequirementTypeService($gDb))->findTypes('', self::currentUserId()) as $t) {
-                if ($t['rqt_uuid'] === $requirementUuid) {
-                    $selectedType = $t;
-                    break;
-                }
-            }
-        }
-
         // Administrators arrive here from a row of the review roster, which asks for the activities
         // of one member, or choose a member in the filter bar. A normal member never gets past the
         // record check in findActivityRows(), so the parameter is only resolved for an administrator
@@ -219,6 +213,17 @@ class ActivityPresenter extends RequirementsPresenter
             if ($candidateId > 0 && (new ActivityService($gDb))->isKnownMember($candidateId)) {
                 $userId = $candidateId;
                 $userName = $filterUser->readableName();
+            }
+        }
+
+        // The requirement may be one of the personal requirements of the member the list shows.
+        $selectedType = null;
+        if ($requirementUuid !== '') {
+            foreach ((new RequirementTypeService($gDb))->findTypes('', $userId ?? self::currentUserId()) as $t) {
+                if ($t['rqt_uuid'] === $requirementUuid) {
+                    $selectedType = $t;
+                    break;
+                }
             }
         }
 
@@ -294,8 +299,11 @@ class ActivityPresenter extends RequirementsPresenter
         $userId = (int) $gCurrentUser->getValue('usr_id');
         $isAdmin = $this->isAdmin();
         $fulfilment = new FulfilmentService($gDb);
-        $allTypes = (new RequirementTypeService($gDb))->findTypes('', $userId);
         $filter = $this->resolveListFilter($requirementUuid, $period, $userUuid, $periodTo, $allMembers);
+        // The member whose requirements the page is about: the one the list shows, or the user's
+        // own when it shows all members.
+        $viewedUserId = $filter['userId'] ?? $userId;
+        $allTypes = (new RequirementTypeService($gDb))->findTypes('', $viewedUserId);
 
         // Each part follows its parent, indented, as in the list of requirements.
         $typeOptions = array();
@@ -424,10 +432,11 @@ class ActivityPresenter extends RequirementsPresenter
         // Fulfilment overview bars — running + N previous periods, applicable requirements only.
         $previousPeriods = (int) (RequirementsPlugin::setting(RequirementsPlugin::SETTING_OVERVIEW_PREVIOUS_YEARS) ?? 4);
         $overviewOffset = max(0, $overviewOffset);
-        $overview = $fulfilment->coverageHistoryForUser($userId, $previousPeriods, $overviewOffset);
+        $overview = $fulfilment->coverageHistoryForUser($viewedUserId, $previousPeriods, $overviewOffset);
         $hasEarlier = in_array(true, array_column($overview, 'hasEarlier'), true);
-        $overview = self::linkOverview($overview, $allTypes, $this->plugin);
+        $overview = self::linkOverview($overview, $allTypes, $this->plugin, $viewedUserId === $userId ? '' : $memberValue);
         $this->assignSmartyVariable('overview', $overview);
+        $this->assignSmartyVariable('overviewMember', $viewedUserId === $userId ? '' : SecurityUtils::encodeHTML($filter['userName']));
         // Paging through the overview keeps whatever narrows the list below it.
         $overviewUrl = fn(int $offset): string => $this->pageUrl('index.php', array_filter(array(
             'mode' => 'list',
@@ -446,7 +455,11 @@ class ActivityPresenter extends RequirementsPresenter
         // Say so rather than silently hiding the card when nothing applies to this member.
         $this->assignSmartyVariable(
             'overviewHint',
-            $overview === array() && $allTypes !== array() ? $gL10n->get('PLG_REQUIREMENTS_OVERVIEW_NONE') : ''
+            $overview === array() && $allTypes !== array()
+                ? ($viewedUserId === $userId
+                    ? $gL10n->get('PLG_REQUIREMENTS_OVERVIEW_NONE')
+                    : $gL10n->get('PLG_REQUIREMENTS_OVERVIEW_NONE_OF', array(SecurityUtils::encodeHTML($filter['userName']))))
+                : ''
         );
 
         $columns = $this->listColumns();
@@ -651,7 +664,13 @@ class ActivityPresenter extends RequirementsPresenter
                 clearTimeout(admReqQueryTimer);
                 admReqQueryTimer = setTimeout(function () { admReqTable.ajax.reload(); }, 300);
             });
-            $("#adm_req_member, #adm_req_provider, #adm_req_period_from, #adm_req_period_to").on("change", function () {
+            // The overview above the list is that of the chosen member, so choosing another one loads
+            // the page for them rather than only the table.
+            $("#adm_req_member").on("change", function () {
+                const member = $(this).val();
+                window.location.href = admReqConfig.baseUrl + (member === "" ? "" : "&user=" + encodeURIComponent(member));
+            });
+            $("#adm_req_provider, #adm_req_period_from, #adm_req_period_to").on("change", function () {
                 admReqTable.ajax.reload();
             });
             $("#adm_req_requirement").on("change", function () {
@@ -720,7 +739,11 @@ class ActivityPresenter extends RequirementsPresenter
             // Empties every field of the filter bar; the member choice goes back to the own
             // activities.
             $("#adm_req_clear_filters").on("click", function () {
-                $("#adm_req_member, #adm_req_requirement, #adm_req_provider, #adm_req_period_from, #adm_req_period_to, #adm_req_query").val("");
+                if ($("#adm_req_member").length && $("#adm_req_member").val() !== "") {
+                    window.location.href = admReqConfig.baseUrl;
+                    return;
+                }
+                $("#adm_req_requirement, #adm_req_provider, #adm_req_period_from, #adm_req_period_to, #adm_req_query").val("");
                 admReqTable.ajax.reload();
             });
             // The export takes the filters the table is showing, so the file is the list on screen.

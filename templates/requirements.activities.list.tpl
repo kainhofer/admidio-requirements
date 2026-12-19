@@ -44,7 +44,7 @@
 
 {if $overview|@count eq 0 and $overviewHint}
     <div class="card admidio-field-group mb-3">
-        <div class="card-header">{$l10n->get('PLG_REQUIREMENTS_OVERVIEW_HEADLINE')}</div>
+        <div class="card-header">{if $overviewMember}{$l10n->get('PLG_REQUIREMENTS_OVERVIEW_HEADLINE_OF', [$overviewMember])}{else}{$l10n->get('PLG_REQUIREMENTS_OVERVIEW_HEADLINE')}{/if}</div>
         <div class="card-body"><p class="text-muted mb-0">{$overviewHint}</p></div>
     </div>
 {/if}
@@ -53,7 +53,7 @@
     <div class="card admidio-field-group adm-req-overview mb-3">
         <div class="card-header" id="adm_req_overview_header" role="button" data-bs-toggle="collapse"
              data-bs-target="#adm_req_overview_body" aria-expanded="true" aria-controls="adm_req_overview_body">
-            <i class="bi bi-chevron-down adm-req-collapse-icon"></i> {$l10n->get('PLG_REQUIREMENTS_OVERVIEW_HEADLINE')}
+            <i class="bi bi-chevron-down adm-req-collapse-icon"></i> {if $overviewMember}{$l10n->get('PLG_REQUIREMENTS_OVERVIEW_HEADLINE_OF', [$overviewMember])}{else}{$l10n->get('PLG_REQUIREMENTS_OVERVIEW_HEADLINE')}{/if}
         </div>
         <div class="collapse show" id="adm_req_overview_body"><div class="card-body">
             {include 'requirements.overview.bars.tpl'}

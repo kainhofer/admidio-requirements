@@ -83,6 +83,25 @@ final class ActivityListScopeTest extends RequirementsDatabaseTestCase
     }
 
     /**
+     * The bars of another member's overview lead to that member's activities, not to the user's own.
+     */
+    public function testTheOverviewOfAnotherMemberLinksToTheirActivities(): void
+    {
+        $overview = array(array(
+            'typeId' => 1, 'shortName' => 'CPD', 'requirement' => 'CPD',
+            'periods' => array(array('periodReference' => '2026-01-01'))
+        ));
+        $types = array(array('rqt_id' => 1, 'rqt_uuid' => 'type-uuid', 'rqt_parent_id' => 0));
+        $plugin = PluginRegistry::get(RequirementsPlugin::ID);
+
+        $own = ActivityPresenter::linkOverview($overview, $types, $plugin);
+        $other = ActivityPresenter::linkOverview($overview, $types, $plugin, $this->memberUuid());
+
+        $this->assertStringNotContainsString('user=', $own[0]['periods'][0]['url']);
+        $this->assertStringContainsString('user=' . $this->memberUuid(), $other[0]['periods'][0]['url']);
+    }
+
+    /**
      * The rows of the activity table, grouped by credited period, sorted by date.
      *
      * @param array<string,mixed> $filters the filters to set on top of an empty filter bar
