@@ -5,7 +5,6 @@ use Admidio\Components\Entity\Component;
 use Admidio\Infrastructure\Database;
 use Admidio\Infrastructure\Exception;
 use Admidio\Infrastructure\Utils\PhpIniUtils;
-use Admidio\Users\Entity\User;
 use AdmidioPlugin\Requirements\Database\RequirementsTables;
 use AdmidioPlugin\Requirements\Entity\Activity;
 use AdmidioPlugin\Requirements\Entity\RequirementType;
@@ -132,7 +131,10 @@ final class ImportService
     /** @var array<int,array<string,mixed>>|null providers visible to the actor, read once */
     private ?array $providers = null;
 
-    /** @var array<string,int|null> member lookups already answered, keyed by field and value */
+    /**
+     * @var array<string,int|bool|null> member lookups already answered, keyed by the kind of lookup
+     *     and its values
+     */
     private array $memberCache = array();
 
     public function __construct(private readonly Database $db)
@@ -658,6 +660,15 @@ final class ImportService
         if (($values['rqa_begin_date'] ?? null) === null) {
             throw new InvalidArgumentException('The row has no begin date.');
         }
+        if ($admin && $userId !== null) {
+            // The same rule as ActivityService::save(), so the preview gives the answer the write
+            // will: a member now, or one on the day the activity began.
+            $this->assertMember(
+                $userId,
+                $memberName !== '' ? $memberName : (string) $userId,
+                (string) $values['rqa_begin_date']
+            );
+        }
 
         foreach (array('begin_time' => 'rqa_begin_time', 'end_time' => 'rqa_end_time') as $field => $column) {
             if (isset($mapping[$field])) {
@@ -1141,7 +1152,6 @@ final class ImportService
         if ($userId === null) {
             throw new InvalidArgumentException('The member "' . $value . '" was not found.');
         }
-        $this->assertMember($userId, $value);
 
         return array($userId, $value);
     }
@@ -1258,23 +1268,25 @@ final class ImportService
     }
 
     /**
-     * @throws Exception|InvalidArgumentException
+     * Check that an activity of the member may be recorded: the member belongs to this organization
+     * now or belonged to it on the day the activity began, as ActivityService::save() requires.
+     *
+     * @param int $userId ID of the member the row is assigned to
+     * @param string $label how the row named the member, for the message
+     * @param string $beginDate begin date of the row's activity (Y-m-d)
+     * @throws Exception|InvalidArgumentException if the member was no member on that day and is none now
      */
-    private function assertMember(int $userId, string $label): void
+    private function assertMember(int $userId, string $label, string $beginDate): void
     {
-        global $gCurrentOrgId;
-
-        $cacheKey = 'member' . chr(0) . $userId;
+        $cacheKey = 'member' . chr(0) . $userId . chr(0) . $beginDate;
         if (!array_key_exists($cacheKey, $this->memberCache)) {
-            $user = new User($this->db, null, $userId);
-            $user->setOrganization((int) $gCurrentOrgId);
-            $this->memberCache[$cacheKey] = ((int) $user->getValue('usr_id') !== 0
-                && $user->isMemberOfOrganization()) ? $userId : null;
+            $this->memberCache[$cacheKey] = (new ActivityService($this->db))->mayRecordActivityFor($userId, $beginDate);
         }
 
-        if ($this->memberCache[$cacheKey] === null) {
+        if ($this->memberCache[$cacheKey] !== true) {
             throw new InvalidArgumentException(
-                'The member "' . $label . '" is not a member of this organization.'
+                'The member "' . $label . '" is not a member of this organization and was none on '
+                . $beginDate . ', the day the activity began.'
             );
         }
     }

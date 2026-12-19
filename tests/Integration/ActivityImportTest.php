@@ -592,6 +592,62 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->assertSame(0, $this->countActivities());
     }
 
+    public function testAFormerMemberIsImportedForAnActivityDuringTheirMembership(): void
+    {
+        $former = $this->createFormerMember('req_imp_former', '2020-01-01', '2025-01-01');
+        $this->nameMember($former, 'Erika', 'Former');
+
+        $file = $this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Erika', 'Former', 'Seminar 2023', '2023-05-25')
+        ));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertSame(0, $result['summary']['error']);
+        $this->assertSame(1, (int) $this->getDatabase()->queryPrepared(
+            'SELECT COUNT(*) FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id = ?',
+            array($former)
+        )->fetchColumn());
+    }
+
+    public function testAnActivityAfterTheMembershipEndedIsReportedInThePreview(): void
+    {
+        $this->createFormerMember('req_imp_left', '2020-01-01', '2025-01-01');
+
+        $file = $this->csv(array(
+            array('user_login', 'title', 'begin_date'),
+            array('req_imp_left', 'Seminar 2026', '2026-03-01')
+        ));
+        $service = new ImportService($this->getDatabase());
+        $rows = $service->readFile($file, 'AUTO', '', '', 'AUTO', '');
+
+        $preview = $service->analyse($rows, $service->resolveMapping($rows, array()), array('duplicates' => 'create'));
+
+        $this->assertSame(1, $preview['summary']['error']);
+        $this->assertStringContainsString('was none on 2026-03-01', $this->messages($preview));
+        $this->assertSame(0, $this->countActivities());
+    }
+
+    public function testAnAdministratorMaySaveAnActivityOfAFormerMemberOnlyFromTheirMembership(): void
+    {
+        $former = $this->createFormerMember('req_imp_save_former', '2020-01-01', '2025-01-01');
+        $service = new ActivityService($this->getDatabase());
+
+        $service->save(new Activity($this->getDatabase()), array(
+            'rqa_title' => 'During the membership', 'rqa_begin_date' => '2024-06-01'
+        ), $former);
+        $this->assertSame(1, $this->countActivities());
+
+        $this->assertRefusedWith('SYS_NO_RIGHTS', function () use ($service, $former): void {
+            $service->save(new Activity($this->getDatabase()), array(
+                'rqa_title' => 'After the membership', 'rqa_begin_date' => '2025-06-01'
+            ), $former);
+        });
+        $this->assertSame(1, $this->countActivities());
+    }
+
     public function testAnUnknownProviderIsAnErrorRatherThanANewProvider(): void
     {
         $member = $this->createMember('req_imp_prov');
@@ -1189,6 +1245,24 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->temporaryFiles[] = $path;
 
         return $path;
+    }
+
+    /**
+     * A user who was a member of the current organization for a while and has left it since.
+     *
+     * @param string $login the login name of the new user
+     * @param string $begin the first day of the membership (Y-m-d)
+     * @param string $end the end of the membership (Y-m-d), in the past
+     * @return int the ID of the user
+     */
+    private function createFormerMember(string $login, string $begin, string $end): int
+    {
+        $orgId = (int) $GLOBALS['gCurrentOrgId'];
+        $user = $this->fixture->createAndSaveUser($login, $login . '@example.local', $orgId);
+        $role = $this->fixture->createAndSaveRole('Role ' . $login, $orgId);
+        $this->fixture->assignUserToRolePeriod((int) $user['usr_id'], (int) $role['rol_id'], $begin, $end);
+
+        return (int) $user['usr_id'];
     }
 
     private function nameMember(int $userId, string $first, string $last): void

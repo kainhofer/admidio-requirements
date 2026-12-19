@@ -75,6 +75,8 @@ therefore an own menu entry; its texts are available in English and German (both
   changes the filled-in cells only. It never changes the member or the source key, and without a
   source key the title and begin date stay too. A row matching several activities, or an activity of
   another member, is reported instead of updated.
+  Administrators may import the activities of all members. A row can also belong to someone who has
+  left the organisation, if they were a member on the activity's begin date.
 * **Certificate files:** optionally members attach the certificate they received to an activity. The
   files are stored below `adm_my_files/` and can only be read through the plugin, which checks the
   permission.

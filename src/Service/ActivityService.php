@@ -4,6 +4,7 @@ namespace AdmidioPlugin\Requirements\Service;
 use Admidio\Components\Entity\Component;
 use Admidio\Infrastructure\Database;
 use Admidio\Infrastructure\Exception;
+use Admidio\Roles\Entity\Membership;
 use Admidio\Users\Entity\User;
 use AdmidioPlugin\Requirements\Database\RequirementsTables;
 use AdmidioPlugin\Requirements\Entity\Activity;
@@ -37,6 +38,18 @@ final class ActivityService
     {
     }
 
+    /**
+     * Create or change an activity with the values of the form, the import or the command line.
+     *
+     * A new activity belongs to the current user, or, for an administrator of the plugin, to the
+     * given user. That user must be a member of the organization now or on the activity's begin date.
+     *
+     * @param Activity $activity the activity to write; a new record creates one
+     * @param array<string,mixed> $values the activity columns to set, keyed by column name
+     * @param int|null $targetUserId ID of the user a new activity belongs to; null for the current user
+     * @return Activity the saved activity
+     * @throws Exception if the user may not write the activity or a value is invalid
+     */
     public function save(Activity $activity, array $values, ?int $targetUserId = null): Activity
     {
         global $gCurrentOrgId, $gCurrentUser;
@@ -56,7 +69,6 @@ final class ActivityService
                 && !Component::isAdministrable(RequirementsPlugin::ID)) {
                 throw new Exception('SYS_NO_RIGHTS');
             }
-            $this->assertUserInCurrentOrganization($targetUserId);
             $activity->setValue('rqa_org_id', $gCurrentOrgId);
             $activity->setValue('rqa_user_id', $targetUserId);
             $activity->setValue(
@@ -81,6 +93,15 @@ final class ActivityService
             throw new Exception('SYS_FIELD_EMPTY', array('SYS_TITLE'));
         }
         $this->applyDatesAndTimes($activity, $values, $isNew);
+
+        // The member is checked once the begin date is known: an administrator may record an
+        // activity of somebody who has left the organization since, if they were a member then.
+        if ($isNew && !$this->mayRecordActivityFor(
+            (int)$activity->getValue('rqa_user_id'),
+            (string)$activity->getValue('rqa_begin_date', 'database')
+        )) {
+            throw new Exception('SYS_NO_RIGHTS');
+        }
 
         if (array_key_exists('rqa_provider_id', $values)) {
             $this->setProvider($activity, $values['rqa_provider_id']);
@@ -865,15 +886,59 @@ final class ActivityService
         $activity->setValue('rqa_provider_short_name', $provider->getValue('rqp_short_name', 'database'));
     }
 
-    private function assertUserInCurrentOrganization(int $userId): void
+    /**
+     * Whether an activity of this user may be recorded in the current organization: the user is a
+     * member of it now, or was one on the day the activity began.
+     *
+     * The second case lets an administrator record past activities of somebody who has left the
+     * organization since, for example when the attendee lists of earlier years are imported. Which
+     * user the current user may record activities for at all is checked separately.
+     *
+     * @param int $userId ID of the user the activity belongs to
+     * @param string $beginDate begin date of the activity (Y-m-d); empty when it is not known
+     * @throws Exception
+     */
+    public function mayRecordActivityFor(int $userId, string $beginDate): bool
     {
         global $gCurrentOrgId;
 
         $user = new User($this->db, null, $userId);
-        $user->setOrganization((int)$gCurrentOrgId);
-        if ((int)$user->getValue('usr_id') === 0 || !$user->isMemberOfOrganization()) {
-            throw new Exception('SYS_NO_RIGHTS');
+        if ((int)$user->getValue('usr_id') === 0) {
+            return false;
         }
+        $user->setOrganization((int)$gCurrentOrgId);
+        if ($user->isMemberOfOrganization()) {
+            return true;
+        }
+
+        return $beginDate !== '' && $this->wasMemberOn($userId, $beginDate);
+    }
+
+    /**
+     * Whether the user had a valid membership in a role of the current organization on a day, by
+     * the same rule as User::isMemberOfOrganization() uses for today.
+     *
+     * @param int $userId ID of the user to check
+     * @param string $date the day to check (Y-m-d)
+     * @throws Exception
+     */
+    public function wasMemberOn(int $userId, string $date): bool
+    {
+        global $gCurrentOrgId;
+
+        $validMembership = Membership::getSqlValidCondition($date, 'mem');
+
+        return (int)$this->db->queryPrepared(
+            'SELECT COUNT(*)
+               FROM ' . TBL_MEMBERS . ' AS mem
+         INNER JOIN ' . TBL_ROLES . ' AS rol
+                 ON rol.rol_id = mem.mem_rol_id AND rol.rol_valid = true
+         INNER JOIN ' . TBL_CATEGORIES . ' AS cat
+                 ON cat.cat_id = rol.rol_cat_id AND cat.cat_org_id = ?
+              WHERE mem.mem_usr_id = ?
+                AND ' . $validMembership['sql'],
+            array((int)$gCurrentOrgId, $userId, ...$validMembership['params'])
+        )->fetchColumn() > 0;
     }
 
     /**
