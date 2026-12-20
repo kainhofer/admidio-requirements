@@ -277,7 +277,14 @@ final class ImportService
             throw new InvalidArgumentException('The worksheet "' . $worksheet . '" does not exist in this file.');
         }
 
-        $rows = $sheet->toArray(null, false, false);
+        // Only the cells that hold data count: toArray() also covers columns and rows that merely
+        // carry a format, and Excel writes a format for a whole row or column up to column XFD.
+        $rows = $sheet->rangeToArray(
+            'A1:' . $sheet->getHighestDataColumn() . $sheet->getHighestDataRow(),
+            null,
+            false,
+            false
+        );
         if (!$reader instanceof Csv) {
             $rows = $this->storedFormulaResults($sheet, $rows);
         }
