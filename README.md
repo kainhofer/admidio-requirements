@@ -80,7 +80,9 @@ therefore an own menu entry; its texts are available in English and German (both
   member exactly is looked up again: umlauts and accents may be written differently ("Juergen" or
   "Jurgen" for "Jürgen", "ss" for "ß", "c" for "č"), and the file may give only some of the first
   names ("Anna Muster" for "Anna Maria Muster"). A member is taken only if exactly one matches. The
-  preview marks such rows, and the option can be switched off.
+  preview marks such rows, and the option can be switched off. Of several members with the same name,
+  the only one who is a member now or was one on the activity's begin date is taken; an old account
+  of the same person is therefore no obstacle.
 * **Certificate files:** optionally members attach the certificate they received to an activity. The
   files are stored below `adm_my_files/` and can only be read through the plugin, which checks the
   permission.

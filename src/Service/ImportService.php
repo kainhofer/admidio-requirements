@@ -271,7 +271,14 @@ final class ImportService
             throw new InvalidArgumentException('The worksheet "' . $worksheet . '" does not exist in this file.');
         }
 
-        $rows = $sheet->toArray(null, false, false);
+        // Only the cells that hold data count: toArray() also covers columns and rows that merely
+        // carry a format, and Excel writes a format for a whole row or column up to column XFD.
+        $rows = $sheet->rangeToArray(
+            'A1:' . $sheet->getHighestDataColumn() . $sheet->getHighestDataRow(),
+            null,
+            false,
+            false
+        );
         if (!$reader instanceof Csv) {
             $rows = $this->storedFormulaResults($sheet, $rows);
         }
@@ -653,13 +660,6 @@ final class ImportService
     ): array {
         $messages = array();
 
-        $userId = $targetUserId;
-        $memberName = '';
-        if ($admin && $this->mappedMemberField($mapping) !== null) {
-            [$userId, $memberName, $memberMessages] = $this->resolveMember($row, $mapping);
-            array_push($messages, ...$memberMessages);
-        }
-
         $values = array();
         foreach (self::TEXT_COLUMNS as $field => $column) {
             if (isset($mapping[$field])) {
@@ -684,6 +684,19 @@ final class ImportService
         }
         if (($values['rqa_begin_date'] ?? null) === null) {
             throw new InvalidArgumentException('The row has no begin date.');
+        }
+
+        // The member is resolved once the date is known: of several members of the same name, the
+        // one who belonged to the organization when the activity took place may be the only one.
+        $userId = $targetUserId;
+        $memberName = '';
+        if ($admin && $this->mappedMemberField($mapping) !== null) {
+            [$userId, $memberName, $memberMessages] = $this->resolveMember(
+                $row,
+                $mapping,
+                (string) $values['rqa_begin_date']
+            );
+            array_push($messages, ...$memberMessages);
         }
         if ($admin && $userId !== null) {
             // The same rule as ActivityService::save(), so the preview gives the answer the write
@@ -1086,16 +1099,18 @@ final class ImportService
      *
      * @param array<int,mixed> $row the cell values of the row
      * @param array<string,int> $mapping the column index of each mapped field
+     * @param string $beginDate begin date of the row's activity (Y-m-d), which decides between
+     *     members of the same name
      * @return array{0:int,1:string,2:array<int,string>} the member's user id, the label the preview
      *     shows for them and the messages the lookup adds to the row
      * @throws Exception|InvalidArgumentException if the row names no member, an unknown one or several
      */
-    private function resolveMember(array $row, array $mapping): array
+    private function resolveMember(array $row, array $mapping, string $beginDate): array
     {
         $fields = $this->mappedMemberFields($mapping);
         $found = array();
         foreach ($fields as $field) {
-            $member = $this->memberByIdentifier($row, $mapping, $field);
+            $member = $this->memberByIdentifier($row, $mapping, $field, $beginDate);
             if ($member !== null) {
                 $found[$field] = $member;
             }
@@ -1122,9 +1137,7 @@ final class ImportService
 
         $messages = array();
         foreach ($found as $member) {
-            if (isset($member[2])) {
-                $messages[] = $member[2];
-            }
+            array_push($messages, ...$member[2]);
         }
 
         // The name reads best in the preview; otherwise the most specific identifier is shown.
@@ -1138,11 +1151,13 @@ final class ImportService
      * @param array<int,mixed> $row the cell values of the row
      * @param array<string,int> $mapping the column index of each mapped field
      * @param string $field the identifier to look up: one of MEMBER_FIELDS or a profile_ field
-     * @return array{0:int,1:string,2?:string}|null the member's user id, the value that named them and,
-     *     for a name that was not matched exactly, the message that says how it was matched
+     * @param string $beginDate begin date of the row's activity (Y-m-d), which decides between
+     *     members of the same name or profile value
+     * @return array{0:int,1:string,2:array<int,string>}|null the member's user id, the value that
+     *     named them and the messages that say how a member was found who was not matched exactly
      * @throws Exception|InvalidArgumentException if the value names no member or several
      */
-    private function memberByIdentifier(array $row, array $mapping, string $field): ?array
+    private function memberByIdentifier(array $row, array $mapping, string $field, string $beginDate): ?array
     {
         if ($field === 'last_name') {
             $first = $this->cell($row, $mapping['first_name']);
@@ -1153,7 +1168,7 @@ final class ImportService
             if ($first === '' || $last === '') {
                 throw new InvalidArgumentException('The row has no first and last name.');
             }
-            return $this->memberByName($first, $last);
+            return $this->memberByName($first, $last, $beginDate);
         }
 
         $value = $this->cell($row, $mapping[$field]);
@@ -1161,7 +1176,7 @@ final class ImportService
             return null;
         }
         if (str_starts_with($field, self::PROFILE_FIELD_PREFIX)) {
-            return array($this->memberByProfileField(self::profileFieldId($field), $value), $value);
+            return $this->memberByProfileField(self::profileFieldId($field), $field, $value, $beginDate);
         }
 
         $cacheKey = $field . chr(0) . $value;
@@ -1188,7 +1203,7 @@ final class ImportService
             throw new InvalidArgumentException('The member "' . $value . '" was not found.');
         }
 
-        return array($userId, $value);
+        return array($userId, $value, array());
     }
 
     /**
@@ -1207,19 +1222,26 @@ final class ImportService
 
     /**
      * The one member of this organization whose profile field has exactly this value - a member
-     * number, typically. As with a name, two members sharing the value are reported rather than
-     * one of them picked: a member number that is not unique is a data error the import must not
-     * paper over.
+     * number, typically. As with a name, two members sharing the value are not resolved to one of
+     * them by chance: only if exactly one of them is a member now or was one on the activity's date
+     * is that one taken, and the row says so. Otherwise the row is an error - a member number that
+     * is not unique is a data error the import must not paper over.
      *
+     * @param int $fieldId ID of the profile field
+     * @param string $field the identifier as the mapping names it, for the messages
+     * @param string $value the value the row gives
+     * @param string $beginDate begin date of the row's activity (Y-m-d)
+     * @return array{0:int,1:string,2:array<int,string>} the member's user id, the value that named
+     *     them and the messages that say how the member was chosen
      * @throws Exception|InvalidArgumentException
      */
-    private function memberByProfileField(int $fieldId, string $value): int
+    private function memberByProfileField(int $fieldId, string $field, string $value, string $beginDate): array
     {
         global $gCurrentOrgId;
 
         $cacheKey = 'profile' . chr(0) . $fieldId . chr(0) . $value;
         if (!array_key_exists($cacheKey, $this->memberCache)) {
-            $ids = $this->db->queryPrepared(
+            $this->memberCache[$cacheKey] = array_map('intval', $this->db->queryPrepared(
                 'SELECT DISTINCT usr.usr_id
                    FROM ' . TBL_USERS . ' AS usr
              INNER JOIN ' . TBL_USER_DATA . ' AS usd
@@ -1230,23 +1252,28 @@ final class ImportService
                      ON cat.cat_id = rol.rol_cat_id AND cat.cat_org_id = ?
                   WHERE usr.usr_valid = true',
                 array($fieldId, $value, (int) $gCurrentOrgId)
-            )->fetchAll(PDO::FETCH_COLUMN);
-
-            if (count($ids) > 1) {
-                throw new InvalidArgumentException(
-                    'Several members of this organization have "' . $value . '" in this profile field.'
-                );
-            }
-            $this->memberCache[$cacheKey] = count($ids) === 1 ? (int) $ids[0] : null;
+            )->fetchAll(PDO::FETCH_COLUMN));
         }
 
-        $userId = $this->memberCache[$cacheKey];
-        if ($userId === null) {
+        $candidates = $this->memberCache[$cacheKey];
+        if ($candidates === array()) {
             throw new InvalidArgumentException(
                 'No member of this organization has "' . $value . '" in this profile field.'
             );
         }
-        return $userId;
+        $messages = array();
+        $ids = $candidates;
+        if (count($ids) > 1) {
+            $ids = $this->membersOnDate($candidates, $beginDate);
+            if (count($ids) !== 1) {
+                throw new InvalidArgumentException(
+                    'Several members of this organization have "' . $value . '" in this profile field.'
+                );
+            }
+            $messages[] = 'Several members have "' . $value . '" in this profile field; only this one is a member'
+                . ' or was one on ' . $beginDate . '.';
+        }
+        return array($ids[0], $value, $messages);
     }
 
     /**
@@ -1254,84 +1281,157 @@ final class ImportService
      *
      * Two members of the same name are not resolved to the first of them: §12 refuses to select an
      * ambiguous user silently, and a namesake is exactly the case where getting it wrong is
-     * invisible afterwards.
+     * invisible afterwards. Only if exactly one of them is a member now or was one on the day the
+     * activity began - not a member's old account from years ago, for example - is that one taken,
+     * and the row says so.
      *
      * Members often register for an event with umlauts or accents written differently, or with only
      * one of their first names. A name that finds nobody exactly is therefore looked up again, unless
      * that was switched off: first for another spelling of the same names ("Juergen Mitterhuber" for
      * "Jürgen Mitterhuber"), then for a member whose first names include those of the file ("Lisa
-     * Wanka" for "Lisa Maria Wanka"). Each step takes a member only if exactly one matches, and the
-     * row reports how the member was found. An exact match always wins.
+     * Wanka" for "Lisa Maria Wanka"). The first step that finds anybody answers, and the row reports
+     * how the member was found. An exact match always wins.
      *
      * Members who have left are found as well; whether the activity may be recorded for them is
      * decided by assertMember() with the activity's date.
      *
      * @param string $first the first name as the row gives it
      * @param string $last the last name as the row gives it
-     * @return array{0:int,1:string,2?:string} the member's user id, the name the preview shows for
-     *     them and, for a match that was not exact, the message that says how it was found
+     * @param string $beginDate begin date of the row's activity (Y-m-d)
+     * @return array{0:int,1:string,2:array<int,string>} the member's user id, the name the preview
+     *     shows for them and the messages that say how a member was found who was not matched exactly
      * @throws Exception|InvalidArgumentException if no member or several members have this name
      */
-    private function memberByName(string $first, string $last): array
+    private function memberByName(string $first, string $last, string $beginDate): array
     {
-        global $gCurrentOrgId, $gProfileFields;
-
         $cacheKey = 'name' . chr(0) . $first . chr(0) . $last . chr(0) . (int) $this->tolerantNames;
         if (!array_key_exists($cacheKey, $this->memberCache)) {
-            $exact = $this->db->queryPrepared(
-                'SELECT DISTINCT usr.usr_id
-                   FROM ' . TBL_USERS . ' AS usr
-             INNER JOIN ' . TBL_USER_DATA . ' AS fn
-                     ON fn.usd_usr_id = usr.usr_id AND fn.usd_usf_id = ? AND fn.usd_value = ?
-             INNER JOIN ' . TBL_USER_DATA . ' AS ln
-                     ON ln.usd_usr_id = usr.usr_id AND ln.usd_usf_id = ? AND ln.usd_value = ?
-             INNER JOIN ' . TBL_MEMBERS . ' AS mem ON mem.mem_usr_id = usr.usr_id
-             INNER JOIN ' . TBL_ROLES . ' AS rol ON rol.rol_id = mem.mem_rol_id
-             INNER JOIN ' . TBL_CATEGORIES . ' AS cat
-                     ON cat.cat_id = rol.rol_cat_id AND cat.cat_org_id = ?
-                  WHERE usr.usr_valid = true',
-                array(
-                    (int) $gProfileFields->getProperty('FIRST_NAME', 'usf_id'),
-                    $first,
-                    (int) $gProfileFields->getProperty('LAST_NAME', 'usf_id'),
-                    $last,
-                    (int) $gCurrentOrgId
-                )
-            )->fetchAll(PDO::FETCH_COLUMN);
+            $this->memberCache[$cacheKey] = $this->nameCandidates($first, $last);
+        }
+        [$candidates, $how] = $this->memberCache[$cacheKey];
 
-            if (count($exact) > 1) {
+        $name = $first . ' ' . $last;
+        if ($candidates === array()) {
+            throw new InvalidArgumentException('No member of this organization is called "' . $name . '".');
+        }
+
+        $messages = array();
+        $ids = $candidates;
+        if (count($ids) > 1) {
+            $ids = $this->membersOnDate($candidates, $beginDate);
+            if (count($ids) !== 1) {
+                $names = $this->namedMembers();
                 throw new InvalidArgumentException(
-                    'Several members of this organization are called "' . $first . ' ' . $last . '".'
+                    ($how === null
+                        ? 'Several members of this organization are called "' . $name . '"'
+                        : 'The name "' . $name . '" matches several members of this organization')
+                    . ': ' . implode('; ', array_map(
+                        static fn(int $userId): string => trim(implode(' ', $names[$userId] ?? array())),
+                        $candidates
+                    )) . '.'
                 );
             }
-            $match = count($exact) === 1 ? array((int) $exact[0], trim($last . ', ' . $first)) : null;
-
-            if ($match === null && $this->tolerantNames) {
-                $match = $this->memberByTolerantName($first, $last);
-            }
-            $this->memberCache[$cacheKey] = $match;
+            $messages[] = 'Several members are called "' . $name . '"; only this one is a member or was one on '
+                . $beginDate . '.';
         }
 
-        $match = $this->memberCache[$cacheKey];
-        if ($match === null) {
-            throw new InvalidArgumentException(
-                'No member of this organization is called "' . $first . ' ' . $last . '".'
-            );
+        if ($how === null) {
+            // An exact match is shown as the file has it, which is how the profile has it too.
+            return array($ids[0], trim($last . ', ' . $first), $messages);
         }
-        return $match;
+
+        [$storedFirst, $storedLast] = $this->namedMembers()[$ids[0]];
+        $messages[] = $how . ': "' . $name . '" in the file, "' . $storedFirst . ' ' . $storedLast
+            . '" in the profile.';
+        return array($ids[0], trim($storedLast . ', ' . $storedFirst), $messages);
     }
 
     /**
-     * The member a name finds that matched nobody exactly: first by another spelling of the same
-     * names, then by only some of the first names. See memberByName().
+     * The members a name may mean: those who have it exactly, or else, if tolerant matching is on,
+     * those of the first step of memberByTolerantName() that finds any.
      *
      * @param string $first the first name as the row gives it
      * @param string $last the last name as the row gives it
-     * @return array{0:int,1:string,2:string}|null the member's user id, their name from the profile
-     *     and the message that says how they were found; null if nobody matches
-     * @throws Exception|InvalidArgumentException if several members match in the same step
+     * @return array{0:array<int,int>,1:?string} the user ids, and the sentence that says how they were
+     *     found when they do not have the name exactly
+     * @throws Exception
      */
-    private function memberByTolerantName(string $first, string $last): ?array
+    private function nameCandidates(string $first, string $last): array
+    {
+        global $gCurrentOrgId, $gProfileFields;
+
+        $exact = $this->db->queryPrepared(
+            'SELECT DISTINCT usr.usr_id
+               FROM ' . TBL_USERS . ' AS usr
+         INNER JOIN ' . TBL_USER_DATA . ' AS fn
+                 ON fn.usd_usr_id = usr.usr_id AND fn.usd_usf_id = ? AND fn.usd_value = ?
+         INNER JOIN ' . TBL_USER_DATA . ' AS ln
+                 ON ln.usd_usr_id = usr.usr_id AND ln.usd_usf_id = ? AND ln.usd_value = ?
+         INNER JOIN ' . TBL_MEMBERS . ' AS mem ON mem.mem_usr_id = usr.usr_id
+         INNER JOIN ' . TBL_ROLES . ' AS rol ON rol.rol_id = mem.mem_rol_id
+         INNER JOIN ' . TBL_CATEGORIES . ' AS cat
+                 ON cat.cat_id = rol.rol_cat_id AND cat.cat_org_id = ?
+              WHERE usr.usr_valid = true',
+            array(
+                (int) $gProfileFields->getProperty('FIRST_NAME', 'usf_id'),
+                $first,
+                (int) $gProfileFields->getProperty('LAST_NAME', 'usf_id'),
+                $last,
+                (int) $gCurrentOrgId
+            )
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        if ($exact !== array()) {
+            return array(array_map('intval', $exact), null);
+        }
+        return $this->tolerantNames ? $this->memberByTolerantName($first, $last) : array(array(), null);
+    }
+
+    /**
+     * Of several members, those who are members of this organization now or were members on a day.
+     *
+     * @param array<int,int> $userIds the user ids to check
+     * @param string $date the day the activity began (Y-m-d)
+     * @return array<int,int> the user ids that pass, in their order
+     * @throws Exception
+     */
+    private function membersOnDate(array $userIds, string $date): array
+    {
+        return array_values(array_filter(
+            $userIds,
+            fn(int $userId): bool => $this->mayRecordActivityFor($userId, $date)
+        ));
+    }
+
+    /**
+     * Whether an activity of the member on this day may be recorded, as ActivityService answers it,
+     * read once per member and day.
+     *
+     * @param int $userId ID of the member
+     * @param string $beginDate begin date of the activity (Y-m-d)
+     * @throws Exception
+     */
+    private function mayRecordActivityFor(int $userId, string $beginDate): bool
+    {
+        $cacheKey = 'member' . chr(0) . $userId . chr(0) . $beginDate;
+        if (!array_key_exists($cacheKey, $this->memberCache)) {
+            $this->memberCache[$cacheKey] = (new ActivityService($this->db))->mayRecordActivityFor($userId, $beginDate);
+        }
+        return $this->memberCache[$cacheKey];
+    }
+
+    /**
+     * The members a name may mean that matched nobody exactly: first by another spelling of the
+     * same names, then by only some of the first names. The first step that finds anybody answers.
+     * See memberByName().
+     *
+     * @param string $first the first name as the row gives it
+     * @param string $last the last name as the row gives it
+     * @return array{0:array<int,int>,1:?string} the user ids, and the sentence that says how they were
+     *     found; no ids and null if nobody matches
+     * @throws Exception
+     */
+    private function memberByTolerantName(string $first, string $last): array
     {
         $members = $this->namedMembers();
         $steps = array(
@@ -1344,28 +1444,13 @@ final class ImportService
         );
 
         foreach ($steps as $message => $matches) {
-            $found = array_filter($members, $matches);
-            if (count($found) > 1) {
-                throw new InvalidArgumentException(
-                    'The name "' . $first . ' ' . $last . '" matches several members of this organization: '
-                    . implode('; ', array_map(
-                        static fn(array $member): string => $member[0] . ' ' . $member[1],
-                        $found
-                    )) . '.'
-                );
-            }
-            if (count($found) === 1) {
-                [$storedFirst, $storedLast] = reset($found);
-                return array(
-                    (int) array_key_first($found),
-                    trim($storedLast . ', ' . $storedFirst),
-                    $message . ': "' . $first . ' ' . $last . '" in the file, "' . $storedFirst . ' '
-                        . $storedLast . '" in the profile.'
-                );
+            $found = array_keys(array_filter($members, $matches));
+            if ($found !== array()) {
+                return array($found, $message);
             }
         }
 
-        return null;
+        return array(array(), null);
     }
 
     /**
@@ -1524,12 +1609,7 @@ final class ImportService
      */
     private function assertMember(int $userId, string $label, string $beginDate): void
     {
-        $cacheKey = 'member' . chr(0) . $userId . chr(0) . $beginDate;
-        if (!array_key_exists($cacheKey, $this->memberCache)) {
-            $this->memberCache[$cacheKey] = (new ActivityService($this->db))->mayRecordActivityFor($userId, $beginDate);
-        }
-
-        if ($this->memberCache[$cacheKey] !== true) {
+        if (!$this->mayRecordActivityFor($userId, $beginDate)) {
             throw new InvalidArgumentException(
                 'The member "' . $label . '" is not a member of this organization and was none on '
                 . $beginDate . ', the day the activity began.'

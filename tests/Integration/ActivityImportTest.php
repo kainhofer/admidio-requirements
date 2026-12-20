@@ -592,6 +592,54 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->assertSame(0, $this->countActivities());
     }
 
+    /**
+     * A member's old account - from an internship years ago, say - has the same name as their
+     * current one. It was no membership on the day of the activity and is none now, so the
+     * activity can only belong to the current account.
+     */
+    public function testOfTwoNamesakesTheOneWhoCouldAttendIsTaken(): void
+    {
+        $current = $this->createMember('req_imp_namesake_now');
+        $old = $this->createFormerMember('req_imp_namesake_old', '2019-01-01', '2021-01-01');
+        foreach (array($current['usr_id'], $old) as $userId) {
+            $this->nameMember($userId, 'Dana', 'Twofold');
+        }
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Dana', 'Twofold', 'Seminar 2026', '2026-03-01')
+        )));
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertStringContainsString('only this one is a member', $this->messages($result));
+        $this->assertSame(1, (int) $this->getDatabase()->queryPrepared(
+            'SELECT COUNT(*) FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id = ?',
+            array($current['usr_id'])
+        )->fetchColumn());
+    }
+
+    /**
+     * On a day both accounts were members - or the old one was, and the current one is a member
+     * now - either could be meant, and the row stays an error.
+     */
+    public function testNamesakesWhoCouldBothHaveAttendedAreReported(): void
+    {
+        $current = $this->createMemberJoining('req_imp_both_now', '2022-01-01');
+        $old = $this->createFormerMember('req_imp_both_old', '2019-01-01', '2021-01-01');
+        foreach (array($current['usr_id'], $old) as $userId) {
+            $this->nameMember($userId, 'Dana', 'Both');
+        }
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Dana', 'Both', 'Seminar 2020', '2020-03-01')
+        )));
+
+        $this->assertSame(1, $result['summary']['error']);
+        $this->assertStringContainsString('Several members', $this->messages($result));
+        $this->assertSame(0, $this->countActivities());
+    }
+
     public function testAFormerMemberIsImportedForAnActivityDuringTheirMembership(): void
     {
         $former = $this->createFormerMember('req_imp_former', '2020-01-01', '2025-01-01');
