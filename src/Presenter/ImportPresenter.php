@@ -134,6 +134,19 @@ class ImportPresenter extends RequirementsPresenter
 
         $form->addSubmitButton('adm_button_next', $gL10n->get('SYS_NEXT'), array('icon' => 'bi-arrow-right'));
 
+        // The worksheet is only asked for a spreadsheet, the encoding and the delimiter only for a CSV
+        // file. With AUTO the format is not known before the file is read, so all of them stay. The
+        // server ignores the fields that do not apply to the format, so hiding them is only a help.
+        $this->addJavascript('
+            function admReqImportFormatFields() {
+                var format = $("#format").val();
+                $("#import_sheet_group").toggle(format !== "CSV");
+                $("#import_coding_group, #import_separator_group").toggle(format === "AUTO" || format === "CSV");
+            }
+            $("#format").on("change", admReqImportFormatFields);
+            admReqImportFormatFields();
+        ', true);
+
         $this->assignSmartyVariable('introduction', $gL10n->get('PLG_REQUIREMENTS_IMPORT_DESC'));
         $this->assignSmartyVariable('columnHelp', $this->columnHelp());
         $form->addToHtmlPage();
@@ -156,7 +169,7 @@ class ImportPresenter extends RequirementsPresenter
 
         $state = self::state();
         $this->setHtmlID('adm_requirements_import_mapping');
-        $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT'));
+        $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT_STEP', array($gL10n->get('SYS_ASSIGN_FIELDS'))));
         $this->addBackToActivities();
 
         // Only the suggestions, not a validated mapping: a file that is incomplete or maps one
@@ -267,7 +280,7 @@ class ImportPresenter extends RequirementsPresenter
         global $gL10n, $gCurrentSession;
 
         $this->setHtmlID('adm_requirements_import_preview');
-        $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT'));
+        $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT_STEP', array($gL10n->get('PLG_REQUIREMENTS_IMPORT_HEADLINE_PREVIEW'))));
         $this->addBackToActivities();
 
         $this->assignResult($result, false);
@@ -314,7 +327,7 @@ class ImportPresenter extends RequirementsPresenter
             $this->pageUrl('import.php', array('mode' => 'import')),
             $this
         );
-        if ($result['summary']['create'] > 0) {
+        if (self::canImport($result)) {
             $form->addSubmitButton(
                 'adm_button_import',
                 $gL10n->get('PLG_REQUIREMENTS_IMPORT_CONFIRM', array($result['summary']['create'])),
@@ -323,6 +336,18 @@ class ImportPresenter extends RequirementsPresenter
         }
         $form->addToHtmlPage();
         $gCurrentSession->addFormObject($form);
+    }
+
+    /**
+     * Whether the preview offers the button that starts the import, and asks the operator to check
+     * the page before they click it.
+     *
+     * @param array{summary:array<string,int>,rows:array<int,array<string,mixed>>} $result the report
+     *     of ImportService::analyse()
+     */
+    private static function canImport(array $result): bool
+    {
+        return $result['summary']['create'] > 0;
     }
 
     /**
@@ -351,7 +376,7 @@ class ImportPresenter extends RequirementsPresenter
         global $gL10n;
 
         $this->setHtmlID('adm_requirements_import_result');
-        $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT'));
+        $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT_STEP', array($gL10n->get('PLG_REQUIREMENTS_IMPORT_HEADLINE_RESULT'))));
         $this->addBackToActivities();
 
         $this->assignResult($result, true);
@@ -432,6 +457,12 @@ class ImportPresenter extends RequirementsPresenter
 
         $this->setContentFullWidth();
         $this->assignSmartyVariable('written', $written);
+        // The preview tells the operator that nothing is saved yet, and the result whether anything was.
+        $this->assignSmartyVariable('canImport', !$written && self::canImport($result));
+        $this->assignSmartyVariable(
+            'saved',
+            $written && $result['summary']['create'] + ($result['summary']['update'] ?? 0) > 0
+        );
         $this->assignSmartyVariable('problems', $this->displayProblems(self::groupProblems($result['rows'])));
         $this->assignSmartyVariable('problemCount', (int) $result['summary']['error']);
         $this->assignSmartyVariable('sections', $tables);

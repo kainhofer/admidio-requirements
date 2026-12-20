@@ -21,20 +21,14 @@
     </div>
 
     <div class="card admidio-field-group">
-        <div class="card-header">{$l10n->get('PLG_REQUIREMENTS_IMPORT_DUPLICATES')}</div>
+        <div class="card-header">{$l10n->get('SYS_SETTINGS')}</div>
         <div class="card-body">
             {include 'sys-template-parts/form.select.tpl' data=$elements['duplicates']}
+            {if isset($elements['tolerant_names'])}
+                {include 'sys-template-parts/form.checkbox.tpl' data=$elements['tolerant_names']}
+            {/if}
         </div>
     </div>
-
-    {if isset($elements['tolerant_names'])}
-        <div class="card admidio-field-group">
-            <div class="card-header">{$l10n->get('SYS_MEMBER')}</div>
-            <div class="card-body">
-                {include 'sys-template-parts/form.checkbox.tpl' data=$elements['tolerant_names']}
-            </div>
-        </div>
-    {/if}
 
     <div class="form-alert" style="display: none;">&nbsp;</div>
     {include 'sys-template-parts/form.button.tpl' data=$elements['adm_button_next']}

@@ -2,9 +2,21 @@
    them, so that a name missing from the organization is listed once with all its rows. On the
    preview it is the template of the form that assigns a member by hand to a row that failed on its
    member ($assignable): each such row then has a select box with the members suggested for it. *}
-<div class="alert {if $hasErrors}alert-warning{else}alert-info{/if}" role="alert">
-    <i class="bi {if $hasErrors}bi-exclamation-triangle-fill{else}bi-info-circle-fill{/if}"></i> {$summary}
-</div>
+{* The preview says that nothing is saved yet and what to check, the result whether the import saved
+   anything. Both then give the counts of the summary. *}
+{if $written}
+    <div class="alert {if $saved}alert-success{else}alert-warning{/if}" role="alert">
+        <i class="bi {if $saved}bi-check-circle-fill{else}bi-exclamation-triangle-fill{/if}"></i>
+        <strong>{if $saved}{$l10n->get('PLG_REQUIREMENTS_IMPORT_DONE')}{else}{$l10n->get('PLG_REQUIREMENTS_IMPORT_DONE_NOTHING')}{/if}</strong>
+        <div>{$summary}</div>
+    </div>
+{else}
+    <div class="alert alert-info" role="alert">
+        <i class="bi bi-eye-fill"></i>
+        <strong>{if $canImport}{$l10n->get('PLG_REQUIREMENTS_IMPORT_REVIEW')}{else}{$l10n->get('PLG_REQUIREMENTS_IMPORT_REVIEW_NOTHING')}{/if}</strong>
+        <div>{$summary}</div>
+    </div>
+{/if}
 
 {if !$hasRows}
     <div class="alert alert-info" role="alert">
