@@ -4,6 +4,7 @@ namespace AdmidioPlugin\Requirements\Presenter;
 use Admidio\Infrastructure\Exception;
 use Admidio\Infrastructure\Utils\SecurityUtils;
 use Admidio\UI\Presenter\FormPresenter;
+use AdmidioPlugin\Requirements\Service\ImportRowException;
 use AdmidioPlugin\Requirements\Service\ImportService;
 use AdmidioPlugin\Requirements\Service\RequirementTypeService;
 
@@ -26,8 +27,8 @@ class ImportPresenter extends RequirementsPresenter
     /** Where the wizard keeps the parsed file and the answers given so far. */
     public const SESSION_KEY = 'requirements_import';
 
-    /** How many preview rows are rendered before the table is cut short. */
-    private const PREVIEW_LIMIT = 200;
+    /** How many rows each section of the preview renders before it is cut short. */
+    private const PREVIEW_LIMIT = 500;
 
     /**
      * Step 1: the file, its format and how duplicates are to be treated.
@@ -269,6 +270,10 @@ class ImportPresenter extends RequirementsPresenter
         $this->setHeadline($gL10n->get('PLG_REQUIREMENTS_IMPORT'));
         $this->addBackToActivities();
 
+        $this->assignResult($result, false);
+
+        $this->addHtmlByTemplate('requirements.import.problems.tpl');
+
         $form = new FormPresenter(
             'adm_requirements_import_preview_form',
             'requirements.import.preview.tpl',
@@ -282,8 +287,6 @@ class ImportPresenter extends RequirementsPresenter
                 array('icon' => 'bi-upload')
             );
         }
-
-        $this->assignResult($result, false);
         $form->addToHtmlPage();
         $gCurrentSession->addFormObject($form);
     }
@@ -307,56 +310,59 @@ class ImportPresenter extends RequirementsPresenter
     }
 
     /**
-     * The rows of a preview or a result, in the shape the two templates read.
+     * The rows of a preview or a result, in the shape the two templates read: the problems grouped
+     * by what is wrong, and the other rows in sections of their own.
      *
-     * @param array{summary:array<string,int>,rows:array<int,array<string,mixed>>} $result
+     * Admidio's Smarty does not escape by default, and every value here came out of an uploaded
+     * file, so each one is encoded on the way in, as the other plugin pages do it.
+     *
+     * @param array{summary:array<string,int>,rows:array<int,array<string,mixed>>} $result the report
+     *     of ImportService::analyse() or ImportService::import()
+     * @param bool $written whether the rows were imported, or only previewed
      * @throws Exception|\Smarty\Exception
      */
     private function assignResult(array $result, bool $written): void
     {
         global $gL10n;
 
-        $shown = self::rowsWorthShowing($result['rows'], self::PREVIEW_LIMIT);
-
-        $rows = array();
-        foreach ($shown as $row) {
-            $credits = array();
-            foreach ($row['credits'] as $credit) {
-                $credits[] = SecurityUtils::encodeHTML(
-                    $credit['requirement'] . ': ' . self::formatCredits($credit['claimed'])
-                    . ' (' . $credit['period'] . ')'
-                );
+        $sections = array('check' => array(), 'skip' => array(), 'ok' => array());
+        foreach ($result['rows'] as $row) {
+            $status = (string) $row['status'];
+            if ($status === 'error') {
+                continue;
             }
+            if ($status === 'skip') {
+                $sections['skip'][] = $this->displayRow($row);
+            } elseif (!empty($row['memberChecked'])) {
+                $sections['check'][] = $this->displayRow($row);
+            } else {
+                $sections['ok'][] = $this->displayRow($row);
+            }
+        }
 
-            // Admidio's Smarty does not escape by default, and every value here came out of an
-            // uploaded file - so it is encoded on the way in, as the other plugin pages do it.
-            $rows[] = array(
-                'row' => (int) $row['row'],
-                'status' => (string) $row['status'],
-                'statusText' => $gL10n->get(self::statusLabelKey((string) $row['status'])),
-                'member' => SecurityUtils::encodeHTML((string) $row['member']),
-                'title' => SecurityUtils::encodeHTML((string) $row['title']),
-                'begin' => SecurityUtils::encodeHTML((string) $row['begin']),
-                'credits' => $credits,
-                'certificates' => array_map(
-                    static fn(string $name): string => SecurityUtils::encodeHTML($name),
-                    $row['certificates'] ?? array()
-                ),
-                'messages' => array_map(
-                    static fn(string $message): string => SecurityUtils::encodeHTML($message),
-                    $row['messages']
-                ),
-                'url' => isset($row['uuid'])
-                    ? $this->pageUrl('index.php', array('mode' => 'edit', 'uuid' => $row['uuid']))
+        $titles = array(
+            'check' => 'PLG_REQUIREMENTS_IMPORT_SECTION_CHECK',
+            'skip' => 'PLG_REQUIREMENTS_IMPORT_SECTION_SKIPPED',
+            'ok' => $written ? 'PLG_REQUIREMENTS_IMPORT_SECTION_IMPORTED' : 'PLG_REQUIREMENTS_IMPORT_SECTION_CREATE'
+        );
+        $tables = array();
+        foreach ($sections as $key => $rows) {
+            if ($rows === array()) {
+                continue;
+            }
+            $tables[] = array(
+                'id' => 'adm_requirements_import_' . $key,
+                'title' => $gL10n->get($titles[$key], array(count($rows))),
+                // Rows whose member was found by another spelling are worth a look before they are
+                // imported; the others are there to be looked up, not read through.
+                'open' => $key === 'check',
+                'rows' => array_slice($rows, 0, self::PREVIEW_LIMIT),
+                'truncated' => count($rows) > self::PREVIEW_LIMIT
+                    ? $gL10n->get('PLG_REQUIREMENTS_IMPORT_TRUNCATED', array(self::PREVIEW_LIMIT, count($rows)))
                     : ''
             );
         }
 
-        $this->assignSmartyVariable('written', $written);
-        $this->assignSmartyVariable('rows', $rows);
-        $this->assignSmartyVariable('truncated', count($shown) < count($result['rows'])
-            ? $gL10n->get('PLG_REQUIREMENTS_IMPORT_TRUNCATED', array(count($shown), count($result['rows'])))
-            : '');
         $summary = $gL10n->get(
             $written ? 'PLG_REQUIREMENTS_IMPORT_SUMMARY_DONE' : 'PLG_REQUIREMENTS_IMPORT_SUMMARY',
             array(
@@ -373,11 +379,194 @@ class ImportPresenter extends RequirementsPresenter
                 array($result['summary']['update'])
             );
         }
+
+        $this->setContentFullWidth();
+        $this->assignSmartyVariable('written', $written);
+        $this->assignSmartyVariable('problems', $this->displayProblems(self::groupProblems($result['rows'])));
+        $this->assignSmartyVariable('problemCount', (int) $result['summary']['error']);
+        $this->assignSmartyVariable('sections', $tables);
         $this->assignSmartyVariable('summary', $summary);
         $this->assignSmartyVariable('hasErrors', $result['summary']['error'] > 0);
+        $this->assignSmartyVariable('hasRows', $result['rows'] !== array());
         $this->assignSmartyVariable('messageNoData', $gL10n->get('SYS_NO_ENTRIES'));
         $this->assignSmartyVariable('activitiesUrl', $this->pageUrl('index.php'));
         $this->assignSmartyVariable('restartUrl', $this->pageUrl('import.php'));
+    }
+
+    /**
+     * One row of a section table, encoded for the template.
+     *
+     * The credits are written short - "CPD: 5 (2026)" rather than the requirement's full name and
+     * the first day of its period - and the certificates only by an icon, with their file names in
+     * its tooltip, so that the row stays one line high.
+     *
+     * @param array<string,mixed> $row one row of the report
+     * @return array<string,mixed> the values the table shows
+     */
+    private function displayRow(array $row): array
+    {
+        global $gL10n;
+
+        $credits = array();
+        foreach ($row['credits'] as $credit) {
+            $credits[] = ($credit['label'] ?? $credit['requirement']) . ': ' . self::formatCredits($credit['claimed'])
+                . ' (' . ($credit['periodLabel'] ?? $credit['period']) . ')';
+        }
+        $status = (string) $row['status'];
+
+        return array(
+            'row' => (int) $row['row'],
+            'status' => $status,
+            'statusText' => in_array($status, array('update', 'updated'), true)
+                ? $gL10n->get(self::statusLabelKey($status)) : '',
+            'member' => SecurityUtils::encodeHTML((string) $row['member']),
+            'title' => SecurityUtils::encodeHTML((string) $row['title']),
+            'begin' => SecurityUtils::encodeHTML((string) $row['begin']),
+            'credits' => SecurityUtils::encodeHTML(implode(', ', $credits)),
+            'certificates' => array_map(
+                static fn(string $name): string => SecurityUtils::encodeHTML($name),
+                $row['certificates'] ?? array()
+            ),
+            'certificateCount' => count($row['certificates'] ?? array()),
+            'messages' => array_map(
+                static fn(string $message): string => SecurityUtils::encodeHTML($message),
+                $row['messages']
+            ),
+            'url' => isset($row['uuid'])
+                ? $this->pageUrl('index.php', array('mode' => 'edit', 'uuid' => $row['uuid']))
+                : ''
+        );
+    }
+
+    /**
+     * The rows that failed, grouped by what is wrong with them, so that a name that is missing from
+     * the organization is listed once with all its rows rather than once per row:
+     *
+     * - notFound: one entry per name no member has, with members of a similar name;
+     * - ambiguous: one entry per name or value several members have, with those members;
+     * - conflicts: one entry per row whose member columns name different members;
+     * - other: one entry per message, for every other error.
+     *
+     * Each row is given with the activity title and begin date the file has, which is how a row is
+     * found again in the file when it is not by its number.
+     *
+     * @param array<int,array<string,mixed>> $rows the rows of the report
+     * @return array{notFound:array<int,array<string,mixed>>,ambiguous:array<int,array<string,mixed>>,
+     *     conflicts:array<int,array<string,mixed>>,other:array<int,array<string,mixed>>}
+     */
+    public static function groupProblems(array $rows): array
+    {
+        $groups = array('notFound' => array(), 'ambiguous' => array(), 'conflicts' => array(), 'other' => array());
+        foreach ($rows as $row) {
+            if (($row['status'] ?? '') !== 'error') {
+                continue;
+            }
+            $where = array('row' => (int) $row['row'], 'title' => (string) $row['title'], 'begin' => (string) $row['begin']);
+            $problem = $row['problem'] ?? null;
+            $kind = is_array($problem) ? (string) $problem['kind'] : '';
+
+            if ($kind === ImportRowException::MEMBER_NOT_FOUND || $kind === ImportRowException::MEMBER_AMBIGUOUS) {
+                $group = $kind === ImportRowException::MEMBER_NOT_FOUND ? 'notFound' : 'ambiguous';
+                $name = (string) $problem['name'];
+                $groups[$group][$name] ??= array(
+                    'name' => $name,
+                    'members' => $problem[$group === 'notFound' ? 'suggestions' : 'candidates'] ?? array(),
+                    'rows' => array()
+                );
+                $groups[$group][$name]['rows'][] = $where;
+            } elseif ($kind === ImportRowException::MEMBER_CONFLICT) {
+                $groups['conflicts'][] = $where + array('columns' => $problem['columns']);
+            } else {
+                $message = implode(' ', $row['messages']);
+                $groups['other'][$message] ??= array('message' => $message, 'rows' => array());
+                $groups['other'][$message]['rows'][] = $where;
+            }
+        }
+
+        foreach (array('notFound', 'ambiguous') as $group) {
+            ksort($groups[$group], SORT_NATURAL | SORT_FLAG_CASE);
+        }
+        return array_map('array_values', $groups);
+    }
+
+    /**
+     * The grouped problems, encoded for the template and with a profile link and the membership
+     * period of each member they name.
+     *
+     * @param array<string,array<int,array<string,mixed>>> $groups the result of groupProblems()
+     * @return array<string,array<int,array<string,mixed>>>
+     */
+    private function displayProblems(array $groups): array
+    {
+        $encodeRows = static fn(array $rows): array => array_map(
+            static fn(array $where): array => array(
+                'row' => $where['row'],
+                'title' => SecurityUtils::encodeHTML($where['title']),
+                'begin' => SecurityUtils::encodeHTML($where['begin'])
+            ),
+            $rows
+        );
+
+        $display = array();
+        foreach (array('notFound', 'ambiguous') as $group) {
+            $display[$group] = array();
+            foreach ($groups[$group] as $entry) {
+                $display[$group][] = array(
+                    'name' => SecurityUtils::encodeHTML($entry['name']),
+                    'members' => array_map(fn(array $member): array => $this->displayMember($member), $entry['members']),
+                    'rows' => $encodeRows($entry['rows'])
+                );
+            }
+        }
+        $display['conflicts'] = array();
+        foreach ($groups['conflicts'] as $entry) {
+            $columns = array();
+            foreach ($entry['columns'] as $column) {
+                $columns[] = array(
+                    'column' => SecurityUtils::encodeHTML((string) $column['column']),
+                    'value' => SecurityUtils::encodeHTML((string) $column['value']),
+                    'member' => is_array($column['member']) ? $this->displayMember($column['member']) : null
+                );
+            }
+            $display['conflicts'][] = $encodeRows(array($entry))[0] + array('columns' => $columns);
+        }
+        $display['other'] = array();
+        foreach ($groups['other'] as $entry) {
+            $display['other'][] = array(
+                'message' => SecurityUtils::encodeHTML($entry['message']),
+                'rows' => $encodeRows($entry['rows'])
+            );
+        }
+        return $display;
+    }
+
+    /**
+     * A member named in a problem: the name, a link to the profile and the period of membership,
+     * which is what tells an old account from the current one.
+     *
+     * @param array{name:string,uuid:string,begin:string,end:string} $member as ImportService describes it
+     * @return array{name:string,url:string,membership:string}
+     */
+    private function displayMember(array $member): array
+    {
+        global $gL10n, $gSettingsManager;
+
+        $format = static function (string $date) use ($gSettingsManager): string {
+            $parsed = \DateTime::createFromFormat('Y-m-d', substr($date, 0, 10));
+            return $parsed === false ? $date : $parsed->format($gSettingsManager->getString('system_date'));
+        };
+        $membership = '';
+        if ($member['begin'] !== '') {
+            $membership = str_starts_with($member['end'], '9999')
+                ? $gL10n->get('PLG_REQUIREMENTS_IMPORT_MEMBER_SINCE', array($format($member['begin'])))
+                : $gL10n->get('PLG_REQUIREMENTS_IMPORT_MEMBER_FROM_TO', array($format($member['begin']), $format($member['end'])));
+        }
+
+        return array(
+            'name' => SecurityUtils::encodeHTML($member['name']),
+            'url' => SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_MODULES . '/profile/profile.php', array('user_uuid' => $member['uuid'])),
+            'membership' => $membership
+        );
     }
 
     /**
@@ -537,32 +726,6 @@ class ImportPresenter extends RequirementsPresenter
             $this->pageUrl('index.php'),
             'bi-clipboard-check'
         );
-    }
-
-    /**
-     * Which rows the table renders when there are more of them than it will show.
-     *
-     * Cutting the list at the first N rows is the wrong cut: the rows that need somebody to act are
-     * the ones that failed or were skipped, and in a file of a thousand rows those are exactly the
-     * ones a cut at the top loses. Errors come first, then skips, then the rows that simply worked
-     * - each group in file order, so a row is still found by its number.
-     *
-     * @param array<int,array<string,mixed>> $rows
-     * @return array<int,array<string,mixed>>
-     */
-    public static function rowsWorthShowing(array $rows, int $limit): array
-    {
-        if (count($rows) <= $limit) {
-            return $rows;
-        }
-
-        $byStatus = array('error' => array(), 'skip' => array(), 'other' => array());
-        foreach ($rows as $row) {
-            $status = (string) ($row['status'] ?? '');
-            $byStatus[isset($byStatus[$status]) ? $status : 'other'][] = $row;
-        }
-
-        return array_slice(array_merge($byStatus['error'], $byStatus['skip'], $byStatus['other']), 0, $limit);
     }
 
     /**

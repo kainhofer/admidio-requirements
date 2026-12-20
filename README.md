@@ -83,6 +83,9 @@ therefore an own menu entry; its texts are available in English and German (both
   preview marks such rows, and the option can be switched off. Of several members with the same name,
   the only one who is a member now or was one on the activity's begin date is taken; an old account
   of the same person is therefore no obstacle.
+  The preview and the result list the rows with errors first, grouped by problem: a name no member
+  has is listed once with all its rows and with members of a similar name, members who share a name
+  are listed with their periods of membership.
 * **Certificate files:** optionally members attach the certificate they received to an activity. The
   files are stored below `adm_my_files/` and can only be read through the plugin, which checks the
   permission.

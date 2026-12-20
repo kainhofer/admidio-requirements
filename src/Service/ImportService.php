@@ -271,14 +271,7 @@ final class ImportService
             throw new InvalidArgumentException('The worksheet "' . $worksheet . '" does not exist in this file.');
         }
 
-        // Only the cells that hold data count: toArray() also covers columns and rows that merely
-        // carry a format, and Excel writes a format for a whole row or column up to column XFD.
-        $rows = $sheet->rangeToArray(
-            'A1:' . $sheet->getHighestDataColumn() . $sheet->getHighestDataRow(),
-            null,
-            false,
-            false
-        );
+        $rows = $sheet->toArray(null, false, false);
         if (!$reader instanceof Csv) {
             $rows = $this->storedFormulaResults($sheet, $rows);
         }
@@ -568,12 +561,15 @@ final class ImportService
             }
             ++$result['summary']['rows'];
 
+            // A row that fails is still shown with the member, title and date the file gives, so the
+            // import page can say which activity of whom it is about.
             $report = array(
                 'row' => $index + 1,
                 'status' => 'create',
-                'member' => '',
-                'title' => '',
-                'begin' => '',
+                'member' => $admin ? $this->rawMemberLabel($row, $mapping) : '',
+                'title' => isset($mapping['title']) ? $this->cell($row, $mapping['title']) : '',
+                'begin' => isset($mapping['begin_date']) ? $this->rawDate($this->cell($row, $mapping['begin_date'])) : '',
+                'memberChecked' => false,
                 'credits' => array(),
                 'duplicates' => array(),
                 'certificates' => array(),
@@ -583,6 +579,7 @@ final class ImportService
             try {
                 $resolved = $this->resolveRow($row, $mapping, $targetUserId, $policy, $admin, $archive);
                 $report['member'] = $resolved['memberName'];
+                $report['memberChecked'] = $resolved['memberChecked'];
                 $report['title'] = (string) $resolved['values']['rqa_title'];
                 $report['begin'] = (string) $resolved['values']['rqa_begin_date'];
                 $report['credits'] = $resolved['credits'];
@@ -618,6 +615,9 @@ final class ImportService
             } catch (Throwable $exception) {
                 $report['status'] = 'error';
                 $report['messages'][] = $exception->getMessage();
+                if ($exception instanceof ImportRowException) {
+                    $report['problem'] = array('kind' => $exception->getKind()) + $exception->getDetails();
+                }
             }
 
             if ($report['status'] === 'error') {
@@ -644,10 +644,11 @@ final class ImportService
      *
      * @param array<int,mixed> $row
      * @param array<string,int> $mapping
-     * @return array{values:array<string,mixed>,userId:?int,memberName:string,
+     * @return array{values:array<string,mixed>,userId:?int,memberName:string,memberChecked:bool,
      *               credits:array<int,array<string,mixed>>,duplicates:array<int,string>,
      *               skip:bool,update:?string,messages:array<int,string>}
-     *     update is the UUID of the existing activity the row updates, or null
+     *     update is the UUID of the existing activity the row updates, or null; memberChecked says
+     *     the member was not found by exactly the name or value the row gives, and should be checked
      * @throws Exception|InvalidArgumentException
      */
     private function resolveRow(
@@ -690,6 +691,7 @@ final class ImportService
         // one who belonged to the organization when the activity took place may be the only one.
         $userId = $targetUserId;
         $memberName = '';
+        $memberMessages = array();
         if ($admin && $this->mappedMemberField($mapping) !== null) {
             [$userId, $memberName, $memberMessages] = $this->resolveMember(
                 $row,
@@ -796,6 +798,7 @@ final class ImportService
             'values' => $values,
             'userId' => $userId,
             'memberName' => $memberName,
+            'memberChecked' => $memberMessages !== array(),
             'credits' => $credits,
             'certificates' => $certificates,
             'duplicates' => $duplicates,
@@ -956,7 +959,9 @@ final class ImportService
      * @param array<int,mixed> $row
      * @param array<string,int> $mapping
      * @param array<int,string> $messages the row's messages, which a left-out credit is added to
-     * @return array<int,array{typeId:int,requirement:string,period:string,claimed:float}>
+     * @return array<int,array{typeId:int,requirement:string,label:string,period:string,periodLabel:string,
+     *     claimed:float}> label is the requirement's short name, or its name where it has none;
+     *     periodLabel is the credited period as the activity form shows it ("2026", "2026 Q2", ...)
      * @throws Exception|InvalidArgumentException
      */
     private function resolveCredits(array $row, array $mapping, string $beginDate, int $userId, array &$messages): array
@@ -996,10 +1001,19 @@ final class ImportService
                     'The row credits the requirement "' . $type['rqt_name'] . '" twice.'
                 );
             }
+            $kind = FulfilmentService::periodControlKindFor(
+                (string) $type['rqt_period_anchor'],
+                (string) $type['rqt_period_unit']
+            );
+            $periodValue = FulfilmentService::periodControlValue($kind, $period);
             $credits[$typeId] = array(
                 'typeId' => $typeId,
                 'requirement' => (string) $type['rqt_name'],
+                'label' => trim((string) $type['rqt_short_name']) !== ''
+                    ? trim((string) $type['rqt_short_name']) : (string) $type['rqt_name'],
                 'period' => $period,
+                'periodLabel' => $periodValue['value'] === '' ? $period
+                    : $periodValue['value'] . ($periodValue['quarter'] !== '' ? ' Q' . $periodValue['quarter'] : ''),
                 'claimed' => $claimed
             );
         }
@@ -1127,11 +1141,17 @@ final class ImportService
         $userIds = array_unique(array_map(static fn(array $member): int => $member[0], $found));
         if (count($userIds) > 1) {
             $labels = array();
+            $columns = array();
+            $members = $this->describeMembers(array_values($userIds));
             foreach ($found as $field => $member) {
-                $labels[] = $this->memberColumnNames(array($field))[0] . ' "' . $member[1] . '"';
+                $column = $this->memberColumnNames(array($field))[0];
+                $labels[] = $column . ' "' . $member[1] . '"';
+                $columns[] = array('column' => $column, 'value' => $member[1], 'member' => $members[$member[0]] ?? null);
             }
-            throw new InvalidArgumentException(
-                'The columns of this row name different members: ' . implode(', ', $labels) . '.'
+            throw new ImportRowException(
+                'The columns of this row name different members: ' . implode(', ', $labels) . '.',
+                ImportRowException::MEMBER_CONFLICT,
+                array('columns' => $columns)
             );
         }
 
@@ -1207,6 +1227,44 @@ final class ImportService
     }
 
     /**
+     * A date as the file gives it, written as Y-m-d if it can be read as a date - a spreadsheet's
+     * date serial, too. Shown on a row that failed, which may have failed on this very value.
+     *
+     * @param string $raw the cell value
+     */
+    private function rawDate(string $raw): string
+    {
+        try {
+            return $this->parseDate($raw, 'begin_date') ?? $raw;
+        } catch (Throwable) {
+            return $raw;
+        }
+    }
+
+    /**
+     * How a row names its member, as the file has it: the last and first name, or else the first
+     * member identifier it has a value for. Shown on a row the member of which was not resolved.
+     *
+     * @param array<int,mixed> $row the cell values of the row
+     * @param array<string,int> $mapping the column index of each mapped field
+     */
+    private function rawMemberLabel(array $row, array $mapping): string
+    {
+        if (isset($mapping['last_name'], $mapping['first_name'])) {
+            $name = trim($this->cell($row, $mapping['last_name']) . ', ' . $this->cell($row, $mapping['first_name']), ', ');
+            if ($name !== '') {
+                return $name;
+            }
+        }
+        foreach ($this->mappedMemberFields($mapping) as $field) {
+            if ($field !== 'last_name' && $this->cell($row, $mapping[$field]) !== '') {
+                return $this->cell($row, $mapping[$field]);
+            }
+        }
+        return '';
+    }
+
+    /**
      * The column names of member identifiers as a message shows them, the name as its two halves.
      *
      * @param array<int,string> $fields identifiers from MEMBER_FIELDS or profile_ fields
@@ -1257,8 +1315,10 @@ final class ImportService
 
         $candidates = $this->memberCache[$cacheKey];
         if ($candidates === array()) {
-            throw new InvalidArgumentException(
-                'No member of this organization has "' . $value . '" in this profile field.'
+            throw new ImportRowException(
+                'No member of this organization has "' . $value . '" in this profile field.',
+                ImportRowException::MEMBER_NOT_FOUND,
+                array('name' => $field . ' "' . $value . '"', 'suggestions' => array())
             );
         }
         $messages = array();
@@ -1266,8 +1326,13 @@ final class ImportService
         if (count($ids) > 1) {
             $ids = $this->membersOnDate($candidates, $beginDate);
             if (count($ids) !== 1) {
-                throw new InvalidArgumentException(
-                    'Several members of this organization have "' . $value . '" in this profile field.'
+                throw new ImportRowException(
+                    'Several members of this organization have "' . $value . '" in this profile field.',
+                    ImportRowException::MEMBER_AMBIGUOUS,
+                    array(
+                        'name' => $field . ' "' . $value . '"',
+                        'candidates' => array_values($this->describeMembers($candidates))
+                    )
                 );
             }
             $messages[] = 'Several members have "' . $value . '" in this profile field; only this one is a member'
@@ -1312,7 +1377,14 @@ final class ImportService
 
         $name = $first . ' ' . $last;
         if ($candidates === array()) {
-            throw new InvalidArgumentException('No member of this organization is called "' . $name . '".');
+            throw new ImportRowException(
+                'No member of this organization is called "' . $name . '".',
+                ImportRowException::MEMBER_NOT_FOUND,
+                array(
+                    'name' => $name,
+                    'suggestions' => array_values($this->describeMembers($this->similarMembers($first, $last)))
+                )
+            );
         }
 
         $messages = array();
@@ -1320,15 +1392,14 @@ final class ImportService
         if (count($ids) > 1) {
             $ids = $this->membersOnDate($candidates, $beginDate);
             if (count($ids) !== 1) {
-                $names = $this->namedMembers();
-                throw new InvalidArgumentException(
+                $members = $this->describeMembers($candidates);
+                throw new ImportRowException(
                     ($how === null
                         ? 'Several members of this organization are called "' . $name . '"'
                         : 'The name "' . $name . '" matches several members of this organization')
-                    . ': ' . implode('; ', array_map(
-                        static fn(int $userId): string => trim(implode(' ', $names[$userId] ?? array())),
-                        $candidates
-                    )) . '.'
+                    . ': ' . implode('; ', array_column($members, 'name')) . '.',
+                    ImportRowException::MEMBER_AMBIGUOUS,
+                    array('name' => $name, 'candidates' => array_values($members))
                 );
             }
             $messages[] = 'Several members are called "' . $name . '"; only this one is a member or was one on '
@@ -1418,6 +1489,87 @@ final class ImportService
             $this->memberCache[$cacheKey] = (new ActivityService($this->db))->mayRecordActivityFor($userId, $beginDate);
         }
         return $this->memberCache[$cacheKey];
+    }
+
+    /**
+     * Members of this organization whose names resemble a name no member has, for the import page
+     * to suggest: first and last name swapped, the same first name with a last name that differs in
+     * a letter or two or has a part more or less, or the same last name. At most five, the closest
+     * first.
+     *
+     * @param string $first the first name as the row gives it
+     * @param string $last the last name as the row gives it
+     * @return array<int,int> the user ids
+     * @throws Exception
+     */
+    private function similarMembers(string $first, string $last): array
+    {
+        $plain = static fn(string $name): string => self::withoutAccents(mb_strtolower(trim($name)));
+        $scores = array();
+        foreach ($this->namedMembers() as $userId => [$storedFirst, $storedLast]) {
+            $sameFirst = self::namesMatch($first, $storedFirst) || self::firstNamesMatch($first, $storedFirst)
+                || self::firstNamesMatch($storedFirst, $first);
+            if (self::namesMatch($first, $storedLast) && self::namesMatch($last, $storedFirst)) {
+                $scores[$userId] = 0;
+            } elseif ($sameFirst && (levenshtein($plain($last), $plain($storedLast)) <= 2
+                    || self::firstNamesMatch($last, $storedLast) || self::firstNamesMatch($storedLast, $last))) {
+                $scores[$userId] = 1;
+            } elseif (self::namesMatch($last, $storedLast)) {
+                $scores[$userId] = 2;
+            }
+        }
+        asort($scores);
+        return array_slice(array_keys($scores), 0, 5);
+    }
+
+    /**
+     * What the import page shows of members it names in a problem: the name, the UUID for the
+     * profile link, and when their membership in this organization began and last ended.
+     *
+     * @param array<int,int> $userIds the user ids
+     * @return array<int,array{id:int,name:string,uuid:string,begin:string,end:string}> keyed by user
+     *     id, in the order of $userIds; end is 9999-12-31 for a membership that has not ended
+     * @throws Exception
+     */
+    private function describeMembers(array $userIds): array
+    {
+        global $gCurrentOrgId;
+
+        if ($userIds === array()) {
+            return array();
+        }
+        $statement = $this->db->queryPrepared(
+            'SELECT usr.usr_id, usr.usr_uuid, MIN(mem.mem_begin) AS first_begin, MAX(mem.mem_end) AS last_end
+               FROM ' . TBL_USERS . ' AS usr
+         INNER JOIN ' . TBL_MEMBERS . ' AS mem ON mem.mem_usr_id = usr.usr_id
+         INNER JOIN ' . TBL_ROLES . ' AS rol ON rol.rol_id = mem.mem_rol_id
+         INNER JOIN ' . TBL_CATEGORIES . ' AS cat
+                 ON cat.cat_id = rol.rol_cat_id AND cat.cat_org_id = ?
+              WHERE usr.usr_id IN (' . implode(',', array_fill(0, count($userIds), '?')) . ')
+           GROUP BY usr.usr_id, usr.usr_uuid',
+            array((int) $gCurrentOrgId, ...$userIds)
+        );
+        $rows = array();
+        while ($row = $statement->fetch()) {
+            $rows[(int) $row['usr_id']] = $row;
+        }
+
+        $names = $this->namedMembers();
+        $members = array();
+        foreach ($userIds as $userId) {
+            if (!isset($rows[$userId])) {
+                continue;
+            }
+            [$first, $last] = $names[$userId] ?? array('', '');
+            $members[$userId] = array(
+                'id' => $userId,
+                'name' => trim($first . ' ' . $last),
+                'uuid' => (string) $rows[$userId]['usr_uuid'],
+                'begin' => (string) $rows[$userId]['first_begin'],
+                'end' => (string) $rows[$userId]['last_end']
+            );
+        }
+        return $members;
     }
 
     /**

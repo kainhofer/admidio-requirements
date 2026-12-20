@@ -1,3 +1,4 @@
+{include 'requirements.import.problems.tpl'}
 {include 'requirements.import.rows.tpl'}
 
 <a href="{$activitiesUrl}" class="btn btn-primary">

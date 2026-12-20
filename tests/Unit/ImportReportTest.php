@@ -2,84 +2,80 @@
 namespace AdmidioPlugin\Requirements\Tests\Unit;
 
 use AdmidioPlugin\Requirements\Presenter\ImportPresenter;
+use AdmidioPlugin\Requirements\Service\ImportRowException;
 use AdmidioPlugin\Requirements\Tests\Unit\Support\RequirementsUnitTestCase;
 
 require_once __DIR__ . '/Support/RequirementsUnitTestCase.php';
 
 /**
- * How an import report is presented once it is longer than the table will show.
+ * How the rows of an import that failed are presented.
  *
- * A failed row is only useful if somebody sees it. The counts always say how many there were, but
- * the table is what says *which* - and a table cut at the first N rows loses exactly the rows that
- * need acting on, because a long file's failures are spread through it rather than sitting at the
- * top. Nothing else in the suite would notice: the import still reports "3 errors", the page still
- * renders, and the three rows are simply not on it.
+ * A failed row is only useful if somebody can act on it. In an attendance list of several hundred
+ * rows the same few names fail again and again - a member registered under another name, two
+ * accounts of one person - so the page lists each name once with all its rows.
  */
 final class ImportReportTest extends RequirementsUnitTestCase
 {
-    public function testAReportThatFitsIsShownAsItIs(): void
-    {
-        $rows = array(self::row(1, 'imported'), self::row(2, 'error'), self::row(3, 'skip'));
-
-        $this->assertSame($rows, ImportPresenter::rowsWorthShowing($rows, 10));
-    }
-
-    public function testTheRowsThatNeedActingOnSurviveTheCut(): void
-    {
-        $rows = array();
-        for ($number = 1; $number <= 100; ++$number) {
-            $rows[] = self::row($number, 'imported');
-        }
-        // The two that went wrong are at the far end of the file, where a cut at the top loses them.
-        $rows[] = self::row(101, 'error');
-        $rows[] = self::row(102, 'skip');
-
-        $shown = ImportPresenter::rowsWorthShowing($rows, 10);
-
-        $this->assertCount(10, $shown);
-        $this->assertSame(array(101, 102), array_column(array_slice($shown, 0, 2), 'row'));
-        $this->assertSame(array('error', 'skip'), array_column(array_slice($shown, 0, 2), 'status'));
-    }
-
-    /**
-     * Errors before skips, and file order inside each group - a reviewer reads the table against
-     * the file in front of them, so a row still has to be findable by its number.
-     */
-    public function testEachGroupKeepsItsFileOrder(): void
+    public function testAMissingNameIsListedOnceWithAllItsRows(): void
     {
         $rows = array(
-            self::row(1, 'imported'),
-            self::row(2, 'skip'),
-            self::row(3, 'error'),
-            self::row(4, 'imported'),
-            self::row(5, 'skip'),
-            self::row(6, 'error')
+            self::failed(3, 'Seminar A', ImportRowException::MEMBER_NOT_FOUND, 'Erika Example'),
+            self::ok(4),
+            self::failed(9, 'Seminar B', ImportRowException::MEMBER_NOT_FOUND, 'Erika Example'),
+            self::failed(12, 'Seminar B', ImportRowException::MEMBER_NOT_FOUND, 'Anna Other')
         );
 
-        $shown = ImportPresenter::rowsWorthShowing($rows, 5);
+        $groups = ImportPresenter::groupProblems($rows);
 
-        $this->assertSame(array(3, 6, 2, 5, 1), array_column($shown, 'row'));
+        $this->assertSame(array('Anna Other', 'Erika Example'), array_column($groups['notFound'], 'name'));
+        $this->assertSame(array(3, 9), array_column($groups['notFound'][1]['rows'], 'row'));
+        $this->assertSame(array('Seminar A', 'Seminar B'), array_column($groups['notFound'][1]['rows'], 'title'));
+        $this->assertSame(array(), $groups['other']);
     }
 
-    /**
-     * More failures than the table holds is the case where the count and the table disagree, and
-     * the page has to say so rather than look complete.
-     */
-    public function testACutIsStillACut(): void
+    public function testEachKindOfProblemHasItsOwnGroup(): void
     {
-        $rows = array();
-        for ($number = 1; $number <= 20; ++$number) {
-            $rows[] = self::row($number, 'error');
-        }
+        $conflict = self::failed(2, 'Seminar A', ImportRowException::MEMBER_CONFLICT, '');
+        $conflict['problem']['columns'] = array(array('column' => 'profile_number', 'value' => '1', 'member' => null));
+        $rows = array(
+            self::failed(1, 'Seminar A', ImportRowException::MEMBER_AMBIGUOUS, 'Dana Twofold'),
+            $conflict,
+            array('row' => 3, 'status' => 'error', 'title' => '', 'begin' => '', 'messages' => array('The row has no activity title.')),
+            array('row' => 4, 'status' => 'error', 'title' => '', 'begin' => '', 'messages' => array('The row has no activity title.'))
+        );
 
-        $this->assertCount(5, ImportPresenter::rowsWorthShowing($rows, 5));
+        $groups = ImportPresenter::groupProblems($rows);
+
+        $this->assertSame(array('Dana Twofold'), array_column($groups['ambiguous'], 'name'));
+        $this->assertSame(array(2), array_column($groups['conflicts'], 'row'));
+        $this->assertCount(1, $groups['other']);
+        $this->assertSame(array(3, 4), array_column($groups['other'][0]['rows'], 'row'));
     }
 
     /**
+     * A row that failed on its member, as ImportService reports it.
+     *
      * @return array<string,mixed>
      */
-    private static function row(int $number, string $status): array
+    private static function failed(int $number, string $title, string $kind, string $name): array
     {
-        return array('row' => $number, 'status' => $status);
+        return array(
+            'row' => $number,
+            'status' => 'error',
+            'title' => $title,
+            'begin' => '2026-03-01',
+            'messages' => array('No member is called "' . $name . '".'),
+            'problem' => array('kind' => $kind, 'name' => $name, 'suggestions' => array(), 'candidates' => array())
+        );
+    }
+
+    /**
+     * A row that was imported.
+     *
+     * @return array<string,mixed>
+     */
+    private static function ok(int $number): array
+    {
+        return array('row' => $number, 'status' => 'create', 'title' => 'Seminar', 'begin' => '2026-03-01', 'messages' => array());
     }
 }

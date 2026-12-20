@@ -7,6 +7,7 @@ use AdmidioPlugin\Requirements\Entity\Provider;
 use AdmidioPlugin\Requirements\Entity\RequirementType;
 use AdmidioPlugin\Requirements\RequirementsPlugin;
 use AdmidioPlugin\Requirements\Service\ActivityService;
+use AdmidioPlugin\Requirements\Service\ImportRowException;
 use AdmidioPlugin\Requirements\Service\ImportService;
 use AdmidioPlugin\Requirements\Service\ProviderService;
 use AdmidioPlugin\Requirements\Service\RequirementTypeService;
@@ -86,6 +87,10 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         // a yearly requirement, so the first day of 2026.
         $this->assertSame('2026-01-01', $rows[0]['rac_period_reference']);
         $this->assertSame(4.5, (float) $rows[1]['rac_credits_claimed']);
+
+        // The report names the requirement by its short name and the period as its form shows it.
+        $this->assertSame($short, $result['rows'][0]['credits'][0]['label']);
+        $this->assertSame('2026', $result['rows'][0]['credits'][0]['periodLabel']);
     }
 
     /**
@@ -637,7 +642,41 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
 
         $this->assertSame(1, $result['summary']['error']);
         $this->assertStringContainsString('Several members', $this->messages($result));
+        // The page shows when each account was a member, which is what tells them apart.
+        $problem = $result['rows'][0]['problem'];
+        $this->assertSame(ImportRowException::MEMBER_AMBIGUOUS, $problem['kind']);
+        $periods = array_map(static fn(array $member): string => $member['begin'] . '/' . $member['end'], $problem['candidates']);
+        sort($periods);
+        $this->assertSame(array('2019-01-01/2021-01-01', '2022-01-01/9999-12-31'), $periods);
         $this->assertSame(0, $this->countActivities());
+    }
+
+    /**
+     * A name nobody has is reported with the members who might have been meant - here one whose
+     * last name differs by a letter and one with first and last name swapped - and with the title
+     * and date of the row, which the import never got to.
+     */
+    public function testANameNobodyHasIsReportedWithSimilarMembers(): void
+    {
+        $close = $this->createMember('req_imp_similar_close');
+        $this->nameMember($close['usr_id'], 'Julia', 'Brandstätter');
+        $swapped = $this->createMember('req_imp_similar_swapped');
+        $this->nameMember($swapped['usr_id'], 'Kurt', 'Example');
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Julia', 'Brandstetter', 'Seminar 2026', '2026-03-01'),
+            array('Example', 'Kurt', 'Seminar 2026', '2026-03-01')
+        )));
+
+        $this->assertSame(array('error', 'error'), array_column($result['rows'], 'status'));
+        $problem = $result['rows'][0]['problem'];
+        $this->assertSame(ImportRowException::MEMBER_NOT_FOUND, $problem['kind']);
+        $this->assertSame('Julia Brandstetter', $problem['name']);
+        $this->assertSame(array('Julia Brandstätter'), array_column($problem['suggestions'], 'name'));
+        $this->assertSame(array('Kurt Example'), array_column($result['rows'][1]['problem']['suggestions'], 'name'));
+        $this->assertSame('Seminar 2026', $result['rows'][0]['title']);
+        $this->assertSame('2026-03-01', $result['rows'][0]['begin']);
     }
 
     public function testAFormerMemberIsImportedForAnActivityDuringTheirMembership(): void
