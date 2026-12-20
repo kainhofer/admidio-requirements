@@ -140,7 +140,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_TOLERANT_NAMES_HELP">Ein Name, der zu keinem Mitglied genau passt, wird noch einmal gesucht. Umlaute und Akzente dürfen anders geschrieben sein („Juergen“ oder „Jurgen“ für „Jürgen“, „ss“ für „ß“, „c“ für „č“), und die Datei darf nur einen Teil der Vornamen enthalten („Anna Muster“ für „Anna Maria Muster“). Ein Mitglied wird nur übernommen, wenn genau eines passt, und die Vorschau kennzeichnet solche Zeilen.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_TRUNCATED">Es werden die ersten #VAR1# von #VAR2# Zeilen angezeigt.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_USER_UUID">Mitglieds-ID (UUID)</string>
-  <string name="PLG_REQUIREMENTS_IMPORT_WORKSHEET_HELP">Name oder Nummer des zu importierenden Arbeitsblatts. Leer lassen für das erste. Bei einer CSV-Datei ohne Wirkung.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_WORKSHEET_HELP">Name oder Nummer des zu importierenden Arbeitsblatts. Leer lassen für das erste sichtbare. Bei einer CSV-Datei ohne Wirkung.</string>
   <string name="PLG_REQUIREMENTS_INACTIVE">inaktiv</string>
   <string name="PLG_REQUIREMENTS_INLINE_EDIT_HINT">Doppelklick zum Bearbeiten</string>
   <string name="PLG_REQUIREMENTS_INVALID_ACTIVITY_PERIOD">Das Enddatum der Aktivität darf nicht vor dem Beginndatum liegen.</string>

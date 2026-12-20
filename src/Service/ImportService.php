@@ -21,6 +21,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Ods;
 use PhpOffice\PhpSpreadsheet\Reader\Xls;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Throwable;
 
@@ -217,7 +218,8 @@ final class ImportService
      * @param string $encoding the character encoding of a CSV file, '' for UTF-8 or GUESS to detect it
      * @param string $delimiter the field delimiter of a CSV file as a key of CSV_DELIMITERS, '' to detect it
      * @param string $enclosure the enclosure character of a CSV file, AUTO to detect it
-     * @param string $worksheet the name or the zero-based index of the worksheet to read, '' for the active one
+     * @param string $worksheet the name or the zero-based index of the worksheet to read, '' for the first
+     *                          visible one
      * @return array<int,array<int,mixed>>
      * @throws InvalidArgumentException
      */
@@ -271,7 +273,7 @@ final class ImportService
                 ? $spreadsheet->getSheet((int) $worksheet)
                 : $spreadsheet->getSheetByName($worksheet);
         } else {
-            $sheet = $spreadsheet->getActiveSheet();
+            $sheet = $this->firstVisibleSheet($spreadsheet);
         }
         if ($sheet === null) {
             throw new InvalidArgumentException('The worksheet "' . $worksheet . '" does not exist in this file.');
@@ -291,6 +293,25 @@ final class ImportService
         $spreadsheet->disconnectWorksheets();
 
         return $this->assertWithinLimits($rows);
+    }
+
+    /**
+     * The worksheet an import reads when none is named: the first one the spreadsheet program shows.
+     *
+     * Workbooks often keep lookup tables or old data in hidden sheets in front of the visible one,
+     * and the active sheet is only the one that happened to be open when the file was saved.
+     *
+     * @param Spreadsheet $spreadsheet the loaded workbook to choose the worksheet from
+     * @return Worksheet the first visible worksheet, or the active one if every worksheet is hidden
+     */
+    private function firstVisibleSheet(Spreadsheet $spreadsheet): Worksheet
+    {
+        foreach ($spreadsheet->getAllSheets() as $sheet) {
+            if ($sheet->getSheetState() === Worksheet::SHEETSTATE_VISIBLE) {
+                return $sheet;
+            }
+        }
+        return $spreadsheet->getActiveSheet();
     }
 
     /**

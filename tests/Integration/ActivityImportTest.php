@@ -16,6 +16,7 @@ use InvalidArgumentException;
 use PDO;
 use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 
 require_once dirname(__DIR__) . '/Support/RequirementsDatabaseTestCase.php';
@@ -408,6 +409,36 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
 
         $this->assertSame(1, $result['summary']['create']);
         $this->assertSame('Right sheet', $result['rows'][0]['title']);
+    }
+
+    /**
+     * Without a named worksheet the import reads the first visible one, even when hidden sheets come
+     * before it and one of them was the active sheet when the file was saved.
+     */
+    public function testWithoutANamedWorksheetTheFirstVisibleOneIsImported(): void
+    {
+        $member = $this->createMember('req_imp_visible');
+        $this->createRequirement('CPD', $member['rol_id'], 20.0);
+
+        $file = $this->xlsx(array(
+            'Lookup' => array(
+                array('user_login', 'title', 'begin_date'),
+                array('req_imp_visible', 'Hidden sheet', '2026-01-01')
+            ),
+            'Attendance' => array(
+                array('user_login', 'title', 'begin_date'),
+                array('req_imp_visible', 'Visible sheet', '2026-04-01')
+            ),
+            'Old' => array(
+                array('user_login', 'title', 'begin_date'),
+                array('req_imp_visible', 'Second visible sheet', '2026-05-01')
+            )
+        ), 'xlsx', array('Lookup'));
+
+        $result = $this->import($file);
+
+        $this->assertSame(1, $result['summary']['create']);
+        $this->assertSame('Visible sheet', $result['rows'][0]['title']);
     }
 
     /**
@@ -1492,9 +1523,11 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
      * @param array<string,array<int,array<int,mixed>>> $sheets the rows of each worksheet, keyed by the worksheet name
      * @param string $extension 'xlsx' for a plain workbook, or 'xlsm' for one that carries a VBA part like a
      *                          workbook with macros saved by Excel
+     * @param array<int,string> $hidden the names of the worksheets to hide; the first worksheet stays the
+     *                          active one, whether it is hidden or not
      * @return string the path of the written file
      */
-    private function xlsx(array $sheets, string $extension = 'xlsx'): string
+    private function xlsx(array $sheets, string $extension = 'xlsx', array $hidden = array()): string
     {
         $spreadsheet = new Spreadsheet();
         $spreadsheet->removeSheetByIndex(0);
@@ -1509,7 +1542,11 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
                     $sheet->getCell(array($columnIndex + 1, $rowIndex + 1))->setValue($value);
                 }
             }
+            if (in_array($name, $hidden, true)) {
+                $sheet->setSheetState(Worksheet::SHEETSTATE_HIDDEN);
+            }
         }
+        $spreadsheet->setActiveSheetIndex(0);
 
         if ($extension === 'xlsm') {
             // The writer only stores these bytes as xl/vbaProject.bin; nothing ever runs them.
