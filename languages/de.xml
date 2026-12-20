@@ -78,6 +78,10 @@
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_TOO_LARGE">Die ZIP-Datei ist zu groß: Sie darf höchstens 1000 Dateien enthalten und entpackt höchstens 256 MB groß sein.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNREADABLE">Die ZIP-Datei konnte nicht gelesen werden.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNSAFE">Die ZIP-Datei enthält den Eintrag „#VAR1#“, der aus dem Archiv hinauszeigt.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN">Gewählte Mitglieder zuordnen</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN_HELP">Einer Zeile mit vorgeschlagenen Mitgliedern kannst du das Mitglied zuordnen, zu dem sie gehört. Danach wird die Vorschau mit diesen Zeilen neu angezeigt; importiert wird noch nichts.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN_NONE">nicht zuordnen</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN_ROW">Mitglied für Zeile #VAR1#</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CANDIDATES">Mitglieder mit diesem Namen:</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_DISABLED">Nachweise sind für diese Organisation ausgeschaltet; die in dieser Zeile genannten Dateien werden nicht angehängt.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_NO_ARCHIVE">Die in dieser Zeile genannten Nachweise werden nicht angehängt: Lade eine ZIP-Datei mit der Tabelle und den Nachweisen hoch, um sie mit zu importieren.</string>

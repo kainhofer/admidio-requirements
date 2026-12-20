@@ -272,7 +272,41 @@ class ImportPresenter extends RequirementsPresenter
 
         $this->assignResult($result, false);
 
-        $this->addHtmlByTemplate('requirements.import.problems.tpl');
+        // A row that failed on its member can be given one of the members the page suggests for
+        // it, without starting over: the form only offers those, and validate() takes no other.
+        $offers = ImportService::memberOffers($result);
+        if ($offers !== array()) {
+            $assign = new FormPresenter(
+                'adm_requirements_import_assign_form',
+                'requirements.import.problems.tpl',
+                $this->pageUrl('import.php', array('mode' => 'assign')),
+                $this,
+                array('type' => 'vertical')
+            );
+            foreach ($offers as $rowNumber => $members) {
+                $values = array();
+                foreach ($members as $member) {
+                    $values[(string) $member['id']] = $this->memberOption($member);
+                }
+                $assign->addSelectBox(
+                    'assign_' . $rowNumber,
+                    $gL10n->get('PLG_REQUIREMENTS_IMPORT_ASSIGN_ROW', array($rowNumber)),
+                    $values,
+                    array('firstEntry' => $gL10n->get('PLG_REQUIREMENTS_IMPORT_ASSIGN_NONE'))
+                );
+            }
+            $assign->addSubmitButton(
+                'adm_button_assign',
+                $gL10n->get('PLG_REQUIREMENTS_IMPORT_ASSIGN'),
+                array('icon' => 'bi-person-check')
+            );
+            $this->assignSmartyVariable('assignable', true);
+            $assign->addToHtmlPage();
+            $gCurrentSession->addFormObject($assign);
+        } else {
+            $this->assignSmartyVariable('assignable', false);
+            $this->addHtmlByTemplate('requirements.import.problems.tpl');
+        }
 
         $form = new FormPresenter(
             'adm_requirements_import_preview_form',
@@ -292,6 +326,21 @@ class ImportPresenter extends RequirementsPresenter
     }
 
     /**
+     * How a member reads in the select box that assigns them to a row: the name with the values
+     * of the identifying profile fields, so that two members of one name can be told apart.
+     *
+     * @param array<string,mixed> $member as ImportService describes it
+     */
+    private function memberOption(array $member): string
+    {
+        $identifiers = array();
+        foreach ($member['identifiers'] ?? array() as $label => $value) {
+            $identifiers[] = $label . ' ' . $value;
+        }
+        return $member['name'] . ($identifiers !== array() ? ' (' . implode(', ', $identifiers) . ')' : '');
+    }
+
+    /**
      * Step 4: what the import actually did.
      *
      * @param array{summary:array<string,int>,rows:array<int,array<string,mixed>>} $result
@@ -306,6 +355,7 @@ class ImportPresenter extends RequirementsPresenter
         $this->addBackToActivities();
 
         $this->assignResult($result, true);
+        $this->assignSmartyVariable('assignable', false);
         $this->addHtmlByTemplate('requirements.import.result.tpl');
     }
 
@@ -463,7 +513,12 @@ class ImportPresenter extends RequirementsPresenter
             if (($row['status'] ?? '') !== 'error') {
                 continue;
             }
-            $where = array('row' => (int) $row['row'], 'title' => (string) $row['title'], 'begin' => (string) $row['begin']);
+            $where = array(
+                'row' => (int) $row['row'],
+                'title' => (string) $row['title'],
+                'begin' => (string) $row['begin'],
+                'others' => $row['problem']['others'] ?? array()
+            );
             $problem = $row['problem'] ?? null;
             $kind = is_array($problem) ? (string) $problem['kind'] : '';
 
@@ -500,11 +555,12 @@ class ImportPresenter extends RequirementsPresenter
      */
     private function displayProblems(array $groups): array
     {
-        $encodeRows = static fn(array $rows): array => array_map(
-            static fn(array $where): array => array(
+        $encodeRows = fn(array $rows): array => array_map(
+            fn(array $where): array => array(
                 'row' => $where['row'],
                 'title' => SecurityUtils::encodeHTML($where['title']),
-                'begin' => SecurityUtils::encodeHTML($where['begin'])
+                'begin' => SecurityUtils::encodeHTML($where['begin']),
+                'others' => $this->displayColumns($where['others'] ?? array())
             ),
             $rows
         );
@@ -522,15 +578,8 @@ class ImportPresenter extends RequirementsPresenter
         }
         $display['conflicts'] = array();
         foreach ($groups['conflicts'] as $entry) {
-            $columns = array();
-            foreach ($entry['columns'] as $column) {
-                $columns[] = array(
-                    'column' => SecurityUtils::encodeHTML((string) $column['column']),
-                    'value' => SecurityUtils::encodeHTML((string) $column['value']),
-                    'member' => is_array($column['member']) ? $this->displayMember($column['member']) : null
-                );
-            }
-            $display['conflicts'][] = $encodeRows(array($entry))[0] + array('columns' => $columns);
+            $display['conflicts'][] = $encodeRows(array($entry))[0]
+                + array('columns' => $this->displayColumns($entry['columns']));
         }
         $display['other'] = array();
         foreach ($groups['other'] as $entry) {
@@ -543,10 +592,27 @@ class ImportPresenter extends RequirementsPresenter
     }
 
     /**
-     * A member named in a problem: the name, a link to the profile and the period of membership,
-     * which is what tells an old account from the current one.
+     * The member columns of a row and whom each of them found, encoded for the template.
      *
-     * @param array{name:string,uuid:string,begin:string,end:string} $member as ImportService describes it
+     * @param array<int,array{column:string,value:string,member:?array<string,mixed>}> $columns as
+     *     ImportService reports them
+     * @return array<int,array{column:string,value:string,member:?array<string,string>}>
+     */
+    private function displayColumns(array $columns): array
+    {
+        return array_map(fn(array $column): array => array(
+            'column' => SecurityUtils::encodeHTML((string) $column['column']),
+            'value' => SecurityUtils::encodeHTML((string) $column['value']),
+            'member' => is_array($column['member']) ? $this->displayMember($column['member']) : null
+        ), $columns);
+    }
+
+    /**
+     * A member named in a problem: the name, a link to the profile, and in brackets the values of
+     * the identifying profile fields and the period of membership - which is what tells an old
+     * account from the current one, and a namesake from the member meant.
+     *
+     * @param array<string,mixed> $member as ImportService describes it
      * @return array{name:string,url:string,membership:string}
      */
     private function displayMember(array $member): array
@@ -564,10 +630,18 @@ class ImportPresenter extends RequirementsPresenter
                 : $gL10n->get('PLG_REQUIREMENTS_IMPORT_MEMBER_FROM_TO', array($format($member['begin']), $format($member['end'])));
         }
 
+        $details = array();
+        foreach ($member['identifiers'] ?? array() as $label => $value) {
+            $details[] = $label . ' ' . $value;
+        }
+        if ($membership !== '') {
+            $details[] = $membership;
+        }
+
         return array(
             'name' => SecurityUtils::encodeHTML($member['name']),
             'url' => SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_MODULES . '/profile/profile.php', array('user_uuid' => $member['uuid'])),
-            'membership' => $membership
+            'membership' => SecurityUtils::encodeHTML(implode(', ', $details))
         );
     }
 
@@ -748,7 +822,8 @@ class ImportPresenter extends RequirementsPresenter
     /**
      * The wizard state, or a refusal if the operator arrived at a later step directly.
      *
-     * @return array{rows:array<int,array<int,mixed>>,firstRowHeader:bool,duplicates:string,tolerantNames?:bool}
+     * @return array{rows:array<int,array<int,mixed>>,firstRowHeader:bool,duplicates:string,tolerantNames?:bool,
+     *     memberOverrides?:array<int,int>}
      * @throws Exception
      */
     public static function state(): array

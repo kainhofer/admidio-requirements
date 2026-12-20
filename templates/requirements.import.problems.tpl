@@ -1,5 +1,7 @@
 {* The summary of the preview or the result and the rows with errors, grouped by what is wrong with
-   them, so that a name missing from the organization is listed once with all its rows. *}
+   them, so that a name missing from the organization is listed once with all its rows. On the
+   preview it is the template of the form that assigns a member by hand to a row that failed on its
+   member ($assignable): each such row then has a select box with the members suggested for it. *}
 <div class="alert {if $hasErrors}alert-warning{else}alert-info{/if}" role="alert">
     <i class="bi {if $hasErrors}bi-exclamation-triangle-fill{else}bi-info-circle-fill{/if}"></i> {$summary}
 </div>
@@ -22,13 +24,33 @@
     {$l10n->get('PLG_REQUIREMENTS_IMPORT_ROW_NUMBER', array($where.row))}{if $where.title neq '' or $where.begin neq ''}:
     {$where.title}{if $where.title neq '' and $where.begin neq ''}, {/if}{$where.begin}{/if}
 {/function}
+{function name=importAssign}
+    {if $assignable and isset($elements["assign_`$where.row`"])}
+        {$select = $elements["assign_`$where.row`"]}
+        <div class="mt-1">
+            <select id="{$select.id}" name="{$select.id}" class="form-select form-select-sm d-inline-block w-auto mw-100"
+                aria-label="{$select.label|escape}">
+                {foreach $select.values as $option}
+                    <option value="{$option.id|escape}">{$option.value|escape}</option>
+                {/foreach}
+            </select>
+        </div>
+    {/if}
+{/function}
 {function name=importRowList}
     {foreach $rows as $where}
-        <li>{call name=importRowLabel where=$where}</li>
+        <li>{call name=importRowLabel where=$where}
+            {if $where.others|@count > 0}<ul>{call name=importColumns columns=$where.others}</ul>{/if}
+            {call name=importAssign where=$where}
+        </li>
     {/foreach}
 {/function}
 
 {if $problemCount > 0}
+    {if $assignable}
+        <form {foreach $attributes as $attribute}{$attribute@key}="{$attribute}" {/foreach}>
+        {include 'sys-template-parts/form.input.tpl' data=$elements['adm_csrf_token']}
+    {/if}
     <div class="card border-danger mb-4" id="adm_requirements_import_problems">
         <div class="card-header bg-danger-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span><i class="bi bi-exclamation-octagon-fill text-danger"></i>
@@ -40,6 +62,9 @@
             {/if}
         </div>
         <div class="card-body">
+            {if $assignable}
+                <p class="small">{$l10n->get('PLG_REQUIREMENTS_IMPORT_ASSIGN_HELP')}</p>
+            {/if}
             {if $problems.notFound|@count > 0}
                 <h5>{$l10n->get('PLG_REQUIREMENTS_IMPORT_PROBLEMS_NOT_FOUND', array($problems.notFound|@count))}</h5>
                 <p class="text-muted small">{$l10n->get('PLG_REQUIREMENTS_IMPORT_PROBLEMS_NOT_FOUND_HINT')}</p>
@@ -79,6 +104,7 @@
                     {foreach $problems.conflicts as $entry}
                         <li class="mb-2">{call name=importRowLabel where=$entry}
                             <ul class="small">{call name=importColumns columns=$entry.columns}</ul>
+                            {call name=importAssign where=$entry}
                         </li>
                     {/foreach}
                 </ul>
@@ -95,6 +121,13 @@
                 </ul>
             {/if}
 
+            {if $assignable}
+                <div class="form-alert" style="display: none;">&nbsp;</div>
+                {include 'sys-template-parts/form.button.tpl' data=$elements['adm_button_assign']}
+            {/if}
         </div>
     </div>
+    {if $assignable}
+        </form>
+    {/if}
 {/if}

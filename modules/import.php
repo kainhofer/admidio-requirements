@@ -4,7 +4,7 @@
  * Requirements plugin - import wizard: a CSV or spreadsheet of activities and their credits.
  *
  * Parameters:
- * mode : file (default) | read | mapping | map | preview | import | result | problems
+ * mode : file (default) | read | mapping | map | preview | assign | import | result | problems
  *
  * The four steps of concept §12 alternate between a page and the handler that leaves it. A form in
  * Admidio submits by ajax and expects a URL back, so `read`, `map` and `import` do the work and
@@ -38,7 +38,7 @@ try {
 
     $getMode = admFuncVariableIsValid($_GET, 'mode', 'string', array(
         'defaultValue' => 'file',
-        'validValues' => array('file', 'read', 'mapping', 'map', 'preview', 'import', 'result', 'problems')
+        'validValues' => array('file', 'read', 'mapping', 'map', 'preview', 'assign', 'import', 'result', 'problems')
     ));
 
     /**
@@ -220,7 +220,8 @@ try {
                     'firstRowHeader' => $state['firstRowHeader'],
                     'duplicates' => $state['duplicates'],
                     'tolerantNames' => $state['tolerantNames'] ?? true,
-                    'archive' => $state['archive']['files'] ?? null
+                    'archive' => $state['archive']['files'] ?? null,
+                    'memberOverrides' => $state['memberOverrides'] ?? array()
                 )
             );
             $keepProblems($result, (string) ($state['fileName'] ?? ''));
@@ -229,6 +230,23 @@ try {
             $page->createPreview($result);
             $gNavigation->addUrl(CURRENT_URL, $page->getHeadline());
             $page->show();
+            break;
+
+        case 'assign':
+            // The members assigned by hand on the preview, by row number. The form offered each row
+            // only the members suggested for it, and validate() refuses any other value.
+            ImportPresenter::state();
+            $formValues = $gCurrentSession->getFormObject($_POST['adm_csrf_token'])->validate($_POST);
+            if (!Component::isAdministrable(RequirementsPlugin::ID)) {
+                throw new Exception('SYS_NO_RIGHTS');
+            }
+            foreach ($formValues as $key => $value) {
+                if (str_starts_with($key, 'assign_') && (string) $value !== '') {
+                    $_SESSION[ImportPresenter::SESSION_KEY]['memberOverrides'][(int) substr($key, strlen('assign_'))] = (int) $value;
+                }
+            }
+
+            echo json_encode(array('status' => 'success', 'url' => $stepUrl('preview')));
             break;
 
         case 'import':
@@ -249,7 +267,8 @@ try {
                     'firstRowHeader' => $state['firstRowHeader'],
                     'duplicates' => $state['duplicates'],
                     'tolerantNames' => $state['tolerantNames'] ?? true,
-                    'archive' => $state['archive']['files'] ?? null
+                    'archive' => $state['archive']['files'] ?? null,
+                    'memberOverrides' => $state['memberOverrides'] ?? array()
                 )
             );
 
@@ -302,5 +321,5 @@ try {
             break;
     }
 } catch (Throwable $e) {
-    handleException($e, in_array($getMode ?? '', array('read', 'map', 'import'), true));
+    handleException($e, in_array($getMode ?? '', array('read', 'map', 'assign', 'import'), true));
 }

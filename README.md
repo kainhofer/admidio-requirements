@@ -85,8 +85,12 @@ therefore an own menu entry; its texts are available in English and German (both
   of the same person is therefore no obstacle.
   The preview and the result list the rows with errors first, grouped by problem: a name no member
   has is listed once with all its rows and with members of a similar name, members who share a name
-  are listed with their periods of membership. The failed rows can be downloaded as a CSV file, to be
-  corrected and imported again.
+  are listed with their periods of membership, and each member is shown with the values of the
+  profile fields the import identifies members by (a member number, say). What the other member
+  columns of a failed row found is shown with it, and a name that several members share is settled
+  by a member number that names one of them. On the preview, a row that failed on its member can be
+  assigned one of the members suggested for it, without starting over. The failed rows can be
+  downloaded as a CSV file, to be corrected and imported again.
 * **Certificate files:** optionally members attach the certificate they received to an activity. The
   files are stored below `adm_my_files/` and can only be read through the plugin, which checks the
   permission.

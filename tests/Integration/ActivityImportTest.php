@@ -1338,6 +1338,101 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->assertStringContainsString('names no member', $result['rows'][1]['messages'][0]);
     }
 
+    /**
+     * A member who registered under an earlier name is not found by it, but their member number
+     * finds them - and a member number with a typo finds nobody, while the name finds the member.
+     * The row reports what the other column found, with the member's value of the identifying
+     * field, and offers that member for assigning by hand.
+     */
+    public function testWhatTheOtherColumnFoundIsReportedAndOffered(): void
+    {
+        $renamed = $this->createMember('req_imp_renamed');
+        $this->nameMember($renamed['usr_id'], 'Fiona', 'Married');
+        $this->setProfileValue($renamed['usr_id'], 'EMAIL', 'renamed@example.local');
+        $typo = $this->createMember('req_imp_typo');
+        $this->nameMember($typo['usr_id'], 'Theo', 'Typo');
+        $this->setProfileValue($typo['usr_id'], 'EMAIL', 'theo@example.local');
+
+        $service = new ImportService($this->getDatabase());
+        $rows = $service->readFile($this->csv(array(
+            array('first_name', 'last_name', 'profile_email', 'title', 'begin_date'),
+            array('Fiona', 'Maiden', 'renamed@example.local', 'First aid', '2026-03-01'),
+            array('Theo', 'Typo', 'theo@exmaple.local', 'First aid', '2026-03-01')
+        )), 'AUTO', '', '', 'AUTO', '');
+        $mapping = $service->resolveMapping($rows, array());
+        $preview = $service->analyse($rows, $mapping, array('duplicates' => 'create'));
+
+        $this->assertSame(array('error', 'error'), array_column($preview['rows'], 'status'));
+        $others = $preview['rows'][0]['problem']['others'];
+        $this->assertSame('profile_email', $others[0]['column']);
+        $this->assertSame('Fiona Married', $others[0]['member']['name']);
+        $this->assertContains('renamed@example.local', $others[0]['member']['identifiers']);
+        $this->assertStringContainsString('names Fiona Married', $preview['rows'][0]['messages'][0]);
+        $this->assertSame('Theo Typo', $preview['rows'][1]['problem']['others'][0]['member']['name']);
+
+        $offers = ImportService::memberOffers($preview);
+        $this->assertSame(array($renamed['usr_id']), array_column($offers[2], 'id'));
+        $this->assertSame(array($typo['usr_id']), array_column($offers[3], 'id'));
+
+        // Assigned by hand, both rows are imported for the members chosen.
+        $result = $service->import($rows, $mapping, array(
+            'duplicates' => 'create',
+            'memberOverrides' => array(2 => $renamed['usr_id'], 3 => $typo['usr_id'])
+        ));
+        $this->assertSame(2, $result['summary']['create'], $this->messages($result));
+        $this->assertTrue($result['rows'][0]['memberChecked']);
+        $this->assertStringContainsString('assigned to this row by hand', $this->messages($result));
+        $this->assertSame(
+            array((string) $renamed['usr_id'], (string) $typo['usr_id']),
+            array_map('strval', $this->getDatabase()->queryPrepared(
+                'SELECT rqa_user_id FROM ' . RequirementsTables::activities() . ' ORDER BY rqa_user_id',
+                array()
+            )->fetchAll(PDO::FETCH_COLUMN))
+        );
+    }
+
+    /**
+     * Only a member of the organization can be assigned by hand.
+     */
+    public function testAMemberAssignedByHandMustBelongToTheOrganization(): void
+    {
+        $outsider = $this->fixture->createAndSaveUser('req_imp_outsider', 'req_imp_outsider@example.local', 0);
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'title', 'begin_date'),
+            array('Otto', 'Outsider', 'First aid', '2026-03-01')
+        )), array('memberOverrides' => array(2 => (int) $outsider['usr_id'])));
+
+        $this->assertSame(1, $result['summary']['error']);
+        $this->assertStringContainsString('no member of this organization', $this->messages($result));
+        $this->assertSame(0, $this->countActivities());
+    }
+
+    /**
+     * Of two members of one name, the member number of one of them says which is meant.
+     */
+    public function testASharedNameIsSettledByTheMemberNumberOfOneOfThem(): void
+    {
+        $first = $this->createMember('req_imp_settled_a');
+        $second = $this->createMember('req_imp_settled_b');
+        foreach (array($first['usr_id'], $second['usr_id']) as $userId) {
+            $this->nameMember($userId, 'Sam', 'Settled');
+        }
+        $this->setProfileValue($second['usr_id'], 'EMAIL', 'second@example.local');
+
+        $result = $this->import($this->csv(array(
+            array('first_name', 'last_name', 'profile_email', 'title', 'begin_date'),
+            array('Sam', 'Settled', 'second@example.local', 'First aid', '2026-03-01')
+        )));
+
+        $this->assertSame(1, $result['summary']['create'], $this->messages($result));
+        $this->assertStringContainsString('names one of them', $this->messages($result));
+        $this->assertSame(1, (int) $this->getDatabase()->queryPrepared(
+            'SELECT COUNT(*) FROM ' . RequirementsTables::activities() . ' WHERE rqa_user_id = ?',
+            array($second['usr_id'])
+        )->fetchColumn());
+    }
+
     public function testAProfileFieldThatDoesNotExistIsRefusedWithTheMapping(): void
     {
         $this->expectException(InvalidArgumentException::class);

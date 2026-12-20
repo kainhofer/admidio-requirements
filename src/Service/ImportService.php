@@ -138,6 +138,12 @@ final class ImportService
     private array $memberCache = array();
 
     /**
+     * @var array<int,string> the profile fields the mapping identifies members by, as field id =>
+     *     field name; the import page shows each member it names with their values of these fields
+     */
+    private array $identifierFields = array();
+
+    /**
      * Whether a name that finds no member exactly is looked up again, allowing another spelling of
      * umlauts and accents ("Juergen" for "Jürgen") and only some of the first names ("Anna Muster"
      * for "Anna Maria Muster").
@@ -462,7 +468,8 @@ final class ImportService
      *
      * @param array<int,array<int,mixed>> $rows
      * @param array<string,int> $mapping
-     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int,tolerantNames?:bool} $options
+     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int,tolerantNames?:bool,
+     *     memberOverrides?:array<int,int>} $options memberOverrides assigns a member to a row number
      * @return array{summary:array<string,int>,rows:array<int,array<string,mixed>>}
      * @throws Exception|InvalidArgumentException
      */
@@ -506,12 +513,45 @@ final class ImportService
     }
 
     /**
+     * The members an administrator may assign by hand to each row that failed on its member: those
+     * a similar name suggests, those who share the row's name, and those the other member columns
+     * of the row name.
+     *
+     * @param array{rows:array<int,array<string,mixed>>} $result the report of analyse()
+     * @return array<int,array<int,array<string,mixed>>> per row number, the members as
+     *     describeMembers() describes them, without repeats
+     */
+    public static function memberOffers(array $result): array
+    {
+        $offers = array();
+        foreach ($result['rows'] as $row) {
+            $problem = $row['problem'] ?? null;
+            if (($row['status'] ?? '') !== 'error' || !is_array($problem)) {
+                continue;
+            }
+            $members = array_merge(
+                array_column($problem['others'] ?? array(), 'member'),
+                array_column($problem['columns'] ?? array(), 'member'),
+                $problem['candidates'] ?? array(),
+                $problem['suggestions'] ?? array()
+            );
+            foreach ($members as $member) {
+                if (is_array($member)) {
+                    $offers[(int) $row['row']][(int) $member['id']] = $member;
+                }
+            }
+        }
+        return array_map('array_values', $offers);
+    }
+
+    /**
      * Import the rows. Each row is one transaction: the activity and all of its credits land
      * together or not at all, and a row that fails leaves the rows before it standing.
      *
      * @param array<int,array<int,mixed>> $rows
      * @param array<string,int> $mapping
-     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int,tolerantNames?:bool} $options
+     * @param array{firstRowHeader?:bool,duplicates?:string,userId?:int,tolerantNames?:bool,
+     *     memberOverrides?:array<int,int>} $options memberOverrides assigns a member to a row number
      * @return array{summary:array<string,int>,rows:array<int,array<string,mixed>>}
      * @throws Exception|InvalidArgumentException
      */
@@ -579,6 +619,15 @@ final class ImportService
 
         $firstRowHeader = (bool) ($options['firstRowHeader'] ?? true);
         $this->tolerantNames = (bool) ($options['tolerantNames'] ?? true);
+        $this->identifierFields = array();
+        foreach (array_keys($mapping) as $field) {
+            $fieldId = str_starts_with($field, self::PROFILE_FIELD_PREFIX) ? self::profileFieldId($field) : 0;
+            if ($fieldId > 0) {
+                $this->identifierFields[$fieldId] = (string) $GLOBALS['gProfileFields']->getPropertyById($fieldId, 'usf_name');
+            }
+        }
+        // The members an administrator assigned to rows by hand on the preview page, by row number.
+        $assigned = $admin ? array_map('intval', (array) ($options['memberOverrides'] ?? array())) : array();
         // The certificate files of an archive upload, as their path in the archive => the unpacked
         // file; null when the file came on its own and the certificates cannot be attached.
         $archive = $options['archive'] ?? null;
@@ -613,7 +662,15 @@ final class ImportService
             );
 
             try {
-                $resolved = $this->resolveRow($row, $mapping, $targetUserId, $policy, $admin, $archive);
+                $resolved = $this->resolveRow(
+                    $row,
+                    $mapping,
+                    $targetUserId,
+                    $policy,
+                    $admin,
+                    $archive,
+                    $assigned[$index + 1] ?? null
+                );
                 $report['member'] = $resolved['memberName'];
                 $report['memberChecked'] = $resolved['memberChecked'];
                 $report['title'] = (string) $resolved['values']['rqa_title'];
@@ -679,8 +736,14 @@ final class ImportService
      * values leave this method in the shape `ActivityService::save()` expects and are checked again
      * there - this is the preview's copy of the answer, not a replacement for the real gate.
      *
-     * @param array<int,mixed> $row
-     * @param array<string,int> $mapping
+     * @param array<int,mixed> $row the cell values of the row
+     * @param array<string,int> $mapping the column index of each mapped field
+     * @param int|null $targetUserId the member every row belongs to, or null to read it from the row
+     * @param string $policy what a repeated row does: one of DUPLICATE_POLICIES
+     * @param bool $admin whether the importing user may import the activities of other members
+     * @param array<string,string>|null $archive the certificate files of an archive upload
+     * @param int|null $assignedUserId the member an administrator assigned to this row by hand, which
+     *     replaces the member columns of the row
      * @return array{values:array<string,mixed>,userId:?int,memberName:string,memberChecked:bool,
      *               credits:array<int,array<string,mixed>>,duplicates:array<int,string>,
      *               skip:bool,update:?string,messages:array<int,string>}
@@ -694,7 +757,8 @@ final class ImportService
         ?int $targetUserId,
         string $policy,
         bool $admin,
-        ?array $archive = null
+        ?array $archive = null,
+        ?int $assignedUserId = null
     ): array {
         $messages = array();
 
@@ -729,7 +793,16 @@ final class ImportService
         $userId = $targetUserId;
         $memberName = '';
         $memberMessages = array();
-        if ($admin && $this->mappedMemberField($mapping) !== null) {
+        if ($admin && $assignedUserId !== null) {
+            $names = $this->namedMembers();
+            if (!isset($names[$assignedUserId])) {
+                throw new InvalidArgumentException('The member assigned to this row is no member of this organization.');
+            }
+            $userId = $assignedUserId;
+            $memberName = trim($names[$assignedUserId][1] . ', ' . $names[$assignedUserId][0]);
+            $memberMessages[] = 'The member was assigned to this row by hand.';
+            $messages[] = $memberMessages[0];
+        } elseif ($admin && $this->mappedMemberField($mapping) !== null) {
             [$userId, $memberName, $memberMessages] = $this->resolveMember(
                 $row,
                 $mapping,
@@ -1160,10 +1233,54 @@ final class ImportService
     {
         $fields = $this->mappedMemberFields($mapping);
         $found = array();
+        $failures = array();
         foreach ($fields as $field) {
-            $member = $this->memberByIdentifier($row, $mapping, $field, $beginDate);
+            // Every identifier is looked up, also after one has failed: what the others find is what
+            // the import page offers for the row.
+            try {
+                $member = $this->memberByIdentifier($row, $mapping, $field, $beginDate);
+            } catch (ImportRowException $exception) {
+                $failures[$field] = $exception;
+                continue;
+            }
             if ($member !== null) {
                 $found[$field] = $member;
+            }
+        }
+
+        $messages = array();
+        if ($failures !== array()) {
+            $foundIds = array_values(array_unique(array_map(static fn(array $member): int => $member[0], $found)));
+            // A name or value several members share is settled by another column that names one of
+            // them - the member number of one of two namesakes, for example.
+            $settled = count($foundIds) === 1;
+            foreach ($failures as $exception) {
+                $candidates = array_column($exception->getDetails()['candidates'] ?? array(), 'id');
+                if ($exception->getKind() !== ImportRowException::MEMBER_AMBIGUOUS
+                    || !in_array($foundIds[0] ?? 0, $candidates, true)) {
+                    $settled = false;
+                }
+            }
+
+            $first = reset($failures);
+            if (!$settled) {
+                if ($found === array()) {
+                    throw $first;
+                }
+                $others = $this->foundColumns($found);
+                throw new ImportRowException(
+                    $first->getMessage() . ' ' . implode(' ', array_map(
+                        static fn(array $column): string => $column['column'] . ' "' . $column['value'] . '" names '
+                            . ($column['member']['name'] ?? '?') . '.',
+                        $others
+                    )),
+                    $first->getKind(),
+                    $first->getDetails() + array('others' => $others)
+                );
+            }
+            foreach ($failures as $field => $exception) {
+                $messages[] = 'Several members match "' . $exception->getDetails()['name'] . '"; '
+                    . implode(', ', $this->memberColumnNames(array_keys($found))) . ' names one of them.';
             }
         }
 
@@ -1177,22 +1294,17 @@ final class ImportService
 
         $userIds = array_unique(array_map(static fn(array $member): int => $member[0], $found));
         if (count($userIds) > 1) {
-            $labels = array();
-            $columns = array();
-            $members = $this->describeMembers(array_values($userIds));
-            foreach ($found as $field => $member) {
-                $column = $this->memberColumnNames(array($field))[0];
-                $labels[] = $column . ' "' . $member[1] . '"';
-                $columns[] = array('column' => $column, 'value' => $member[1], 'member' => $members[$member[0]] ?? null);
-            }
+            $columns = $this->foundColumns($found);
             throw new ImportRowException(
-                'The columns of this row name different members: ' . implode(', ', $labels) . '.',
+                'The columns of this row name different members: ' . implode(', ', array_map(
+                    static fn(array $column): string => $column['column'] . ' "' . $column['value'] . '"',
+                    $columns
+                )) . '.',
                 ImportRowException::MEMBER_CONFLICT,
                 array('columns' => $columns)
             );
         }
 
-        $messages = array();
         foreach ($found as $member) {
             array_push($messages, ...$member[2]);
         }
@@ -1200,6 +1312,32 @@ final class ImportService
         // The name reads best in the preview; otherwise the most specific identifier is shown.
         $member = $found['last_name'] ?? reset($found);
         return array($member[0], $member[1], $messages);
+    }
+
+    /**
+     * The member columns of a row that found a member, and whom each found, as the import page
+     * shows them.
+     *
+     * @param array<string,array{0:int,1:string,2:array<int,string>}> $found per identifier, the
+     *     member it found and the value that named them
+     * @return array<int,array{column:string,value:string,member:?array<string,mixed>}>
+     * @throws Exception
+     */
+    private function foundColumns(array $found): array
+    {
+        $members = $this->describeMembers(array_values(array_unique(array_map(
+            static fn(array $member): int => $member[0],
+            $found
+        ))));
+        $columns = array();
+        foreach ($found as $field => $member) {
+            $columns[] = array(
+                'column' => $this->memberColumnNames(array($field))[0],
+                'value' => $member[1],
+                'member' => $members[$member[0]] ?? null
+            );
+        }
+        return $columns;
     }
 
     /**
@@ -1564,8 +1702,9 @@ final class ImportService
      * profile link, and when their membership in this organization began and last ended.
      *
      * @param array<int,int> $userIds the user ids
-     * @return array<int,array{id:int,name:string,uuid:string,begin:string,end:string}> keyed by user
-     *     id, in the order of $userIds; end is 9999-12-31 for a membership that has not ended
+     * @return array<int,array{id:int,name:string,uuid:string,begin:string,end:string,identifiers:array<string,string>}>
+     *     keyed by user id, in the order of $userIds; end is 9999-12-31 for a membership that has not
+     *     ended; identifiers holds the values of the profile fields the mapping identifies members by
      * @throws Exception
      */
     private function describeMembers(array $userIds): array
@@ -1603,8 +1742,27 @@ final class ImportService
                 'name' => trim($first . ' ' . $last),
                 'uuid' => (string) $rows[$userId]['usr_uuid'],
                 'begin' => (string) $rows[$userId]['first_begin'],
-                'end' => (string) $rows[$userId]['last_end']
+                'end' => (string) $rows[$userId]['last_end'],
+                'identifiers' => array()
             );
+        }
+
+        // The values of the identifying profile fields - the member number of each, say - which is
+        // what tells two members of the same name apart, and what a typo in the file is checked against.
+        if ($this->identifierFields !== array() && $members !== array()) {
+            $fieldIds = array_keys($this->identifierFields);
+            $ids = array_keys($members);
+            $statement = $this->db->queryPrepared(
+                'SELECT usd_usr_id, usd_usf_id, usd_value
+                   FROM ' . TBL_USER_DATA . '
+                  WHERE usd_usf_id IN (' . implode(',', array_fill(0, count($fieldIds), '?')) . ')
+                    AND usd_usr_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+                array(...$fieldIds, ...$ids)
+            );
+            while ($value = $statement->fetch()) {
+                $members[(int) $value['usd_usr_id']]['identifiers'][$this->identifierFields[(int) $value['usd_usf_id']]]
+                    = (string) $value['usd_value'];
+            }
         }
         return $members;
     }

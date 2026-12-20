@@ -78,6 +78,10 @@
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_TOO_LARGE">The ZIP file is too large: it may hold at most 1000 files and unpack to at most 256 MB.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNREADABLE">The ZIP file could not be read.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_ARCHIVE_UNSAFE">The ZIP file contains the entry "#VAR1#", which points outside the archive.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN">Assign the chosen members</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN_HELP">For a row with suggested members you can choose the member it belongs to. The preview is then shown again with these rows; nothing is imported yet.</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN_NONE">do not assign</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_ASSIGN_ROW">Member for row #VAR1#</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CANDIDATES">Members of this name:</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_DISABLED">Certificates are switched off for this organization; the files named in this row are not attached.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CERTIFICATES_NO_ARCHIVE">The certificates named in this row are not attached: upload a ZIP file with the spreadsheet and the certificates to import them as well.</string>
