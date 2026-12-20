@@ -4,7 +4,7 @@
  * Requirements plugin - import wizard: a CSV or spreadsheet of activities and their credits.
  *
  * Parameters:
- * mode : file (default) | read | mapping | map | preview | import | result
+ * mode : file (default) | read | mapping | map | preview | import | result | problems
  *
  * The four steps of concept §12 alternate between a page and the handler that leaves it. A form in
  * Admidio submits by ajax and expects a URL back, so `read`, `map` and `import` do the work and
@@ -24,6 +24,7 @@
 use Admidio\Components\Entity\Component;
 use Admidio\Infrastructure\Exception;
 use Admidio\Infrastructure\Plugins\PluginRegistry;
+use Admidio\Infrastructure\Utils\FileSystemUtils;
 use Admidio\Infrastructure\Utils\PhpIniUtils;
 use Admidio\Infrastructure\Utils\SecurityUtils;
 use AdmidioPlugin\Requirements\Presenter\ImportPresenter;
@@ -37,7 +38,7 @@ try {
 
     $getMode = admFuncVariableIsValid($_GET, 'mode', 'string', array(
         'defaultValue' => 'file',
-        'validValues' => array('file', 'read', 'mapping', 'map', 'preview', 'import', 'result')
+        'validValues' => array('file', 'read', 'mapping', 'map', 'preview', 'import', 'result', 'problems')
     ));
 
     /**
@@ -58,7 +59,24 @@ try {
         if ($directory !== '') {
             ImportArchive::remove($directory);
         }
-        unset($_SESSION[ImportPresenter::SESSION_KEY]);
+        unset($_SESSION[ImportPresenter::SESSION_KEY], $_SESSION[ImportPresenter::SESSION_KEY . '_problems']);
+    };
+
+    /**
+     * Keep the rows of a report that failed, for the download of the problems page.
+     *
+     * @param array<string,mixed> $result the report of the preview or of the import
+     * @param string $fileName the name of the uploaded file
+     */
+    $keepProblems = static function (array $result, string $fileName) use ($gL10n): void {
+        $_SESSION[ImportPresenter::SESSION_KEY . '_problems'] = array(
+            'fileName' => $fileName,
+            'sheet' => ImportService::problemSheet(
+                $result,
+                $gL10n->get('SYS_ROW'),
+                $gL10n->get('PLG_REQUIREMENTS_IMPORT_PROBLEM_COLUMN')
+            )
+        );
     };
 
     switch ($getMode) {
@@ -122,6 +140,7 @@ try {
 
             $_SESSION[ImportPresenter::SESSION_KEY] = array(
                 'rows' => $rows,
+                'fileName' => (string) ($_FILES['userfile']['name'][0] ?? ''),
                 'archive' => $archive === null ? null : array(
                     'directory' => $archive['directory'],
                     'files' => $archive['files']
@@ -188,8 +207,7 @@ try {
             $state = ImportPresenter::state();
             $service = new ImportService($gDb);
 
-            $page = new ImportPresenter();
-            $page->createPreview($service->analyse(
+            $result = $service->analyse(
                 $state['rows'],
                 $service->resolveMapping(
                     $state['rows'],
@@ -204,7 +222,11 @@ try {
                     'tolerantNames' => $state['tolerantNames'] ?? true,
                     'archive' => $state['archive']['files'] ?? null
                 )
-            ));
+            );
+            $keepProblems($result, (string) ($state['fileName'] ?? ''));
+
+            $page = new ImportPresenter();
+            $page->createPreview($result);
             $gNavigation->addUrl(CURRENT_URL, $page->getHeadline());
             $page->show();
             break;
@@ -232,8 +254,10 @@ try {
             );
 
             // The file is gone from the session before the result page is offered: leaving it there
-            // would let a reload of that page import the same file a second time.
+            // would let a reload of that page import the same file a second time. The rows that
+            // failed stay, for the download the result page offers.
             $forgetState();
+            $keepProblems($result, (string) ($state['fileName'] ?? ''));
             $_SESSION[ImportPresenter::SESSION_KEY . '_result'] = $result;
 
             echo json_encode(array('status' => 'success', 'url' => $stepUrl('result')));
@@ -250,6 +274,31 @@ try {
             $page->createResult($result);
             $gNavigation->addUrl(CURRENT_URL, $page->getHeadline());
             $page->show();
+            break;
+
+        case 'problems':
+            // The rows that failed in the last preview or import, as a CSV file to correct and
+            // import again. Only what this session uploaded is ever in it.
+            $problems = $_SESSION[ImportPresenter::SESSION_KEY . '_problems'] ?? null;
+            if (!is_array($problems)) {
+                throw new Exception('SYS_INVALID_PAGE_VIEW');
+            }
+
+            $baseName = pathinfo((string) $problems['fileName'], PATHINFO_FILENAME);
+            $fileName = ($baseName !== '' ? $baseName . ' - ' : '')
+                . $gL10n->get('PLG_REQUIREMENTS_IMPORT_PROBLEM_COLUMN') . '.csv';
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: ' . FileSystemUtils::getContentDisposition('attachment', $fileName));
+            header('Cache-Control: private, no-store');
+
+            // A byte order mark and semicolons, so that a spreadsheet program opens the file with
+            // its umlauts and columns intact; the import reads it back as it is.
+            $output = fopen('php://output', 'wb');
+            fwrite($output, "\xEF\xBB\xBF");
+            foreach ($problems['sheet'] as $line) {
+                fputcsv($output, $line, ';', '"', '');
+            }
+            fclose($output);
             break;
     }
 } catch (Throwable $e) {

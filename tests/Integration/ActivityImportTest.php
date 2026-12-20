@@ -677,6 +677,7 @@ final class ActivityImportTest extends RequirementsDatabaseTestCase
         $this->assertSame(array('Kurt Example'), array_column($result['rows'][1]['problem']['suggestions'], 'name'));
         $this->assertSame('Seminar 2026', $result['rows'][0]['title']);
         $this->assertSame('2026-03-01', $result['rows'][0]['begin']);
+        $this->assertSame(array('Julia', 'Brandstetter', 'Seminar 2026', '2026-03-01'), $result['rows'][0]['cells']);
     }
 
     public function testAFormerMemberIsImportedForAnActivityDuringTheirMembership(): void

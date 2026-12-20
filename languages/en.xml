@@ -88,6 +88,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_CONFIRM">Import #VAR1# activities</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CREDITS_DESC">A credit column adds a contribution for that requirement. The period column beside it is optional; without it the contribution is credited to the period the activity falls in.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DESC">Import activities and their credits from a CSV or spreadsheet file. Nothing is written until you have seen the preview and confirmed it. Columns whose heading is one of the following names are assigned automatically:</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_DOWNLOAD_PROBLEMS">Download the rows with errors (CSV)</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATES">Rows that already exist</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATES_CREATE">Import them as additional activities</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATES_HELP">A row counts as already imported when an existing activity of this organisation has its source key. A row without a source key counts as already imported when the same member has an activity with the same title and the same begin date. Skipping is preselected, but whether a repeated row is a correction or a second attendance is a decision only you can make. Updating changes the assigned columns and the credits filled in on the row; empty cells leave the existing values as they are. An update cannot change the columns the activity is recognised by: the member and the source key always stay, and without a source key the title and begin date stay as well. A row that matches several existing activities, or an activity of another member, is reported instead of updated.</string>
@@ -107,6 +108,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_PROBLEMS_NOT_FOUND">No member found for these names or values (#VAR1#)</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROBLEMS_NOT_FOUND_HINT">Correct the name or value in the file, or in the profile of the member. Members with a similar name are suggested.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROBLEMS_OTHER">Other errors (#VAR1#)</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_PROBLEM_COLUMN">Problem</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD">Profile field</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_COLUMN">Column with the profile field</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_HELP">Identify the member by a profile field, for example the membership number. Choose the field here and the column holding it below. A column headed profile_ followed by the internal name of the field, for example profile_membership_number, is assigned automatically.</string>

@@ -3,6 +3,7 @@ namespace AdmidioPlugin\Requirements\Tests\Unit;
 
 use AdmidioPlugin\Requirements\Presenter\ImportPresenter;
 use AdmidioPlugin\Requirements\Service\ImportRowException;
+use AdmidioPlugin\Requirements\Service\ImportService;
 use AdmidioPlugin\Requirements\Tests\Unit\Support\RequirementsUnitTestCase;
 
 require_once __DIR__ . '/Support/RequirementsUnitTestCase.php';
@@ -12,7 +13,8 @@ require_once __DIR__ . '/Support/RequirementsUnitTestCase.php';
  *
  * A failed row is only useful if somebody can act on it. In an attendance list of several hundred
  * rows the same few names fail again and again - a member registered under another name, two
- * accounts of one person - so the page lists each name once with all its rows.
+ * accounts of one person - so the page lists each name once with all its rows, and offers the
+ * failed rows as a file to correct and import again.
  */
 final class ImportReportTest extends RequirementsUnitTestCase
 {
@@ -50,6 +52,23 @@ final class ImportReportTest extends RequirementsUnitTestCase
         $this->assertSame(array(2), array_column($groups['conflicts'], 'row'));
         $this->assertCount(1, $groups['other']);
         $this->assertSame(array(3, 4), array_column($groups['other'][0]['rows'], 'row'));
+    }
+
+    public function testTheFailedRowsBecomeASheetToCorrect(): void
+    {
+        $failed = self::failed(3, 'Seminar A', ImportRowException::MEMBER_NOT_FOUND, 'Erika Example');
+        $failed['cells'] = array('Erika', 'Example', 'Seminar A');
+        $result = array(
+            'header' => array('first_name', 'last_name', 'title', 'begin_date'),
+            'rows' => array(self::ok(2), $failed)
+        );
+
+        $sheet = ImportService::problemSheet($result, 'Row', 'Problem');
+
+        $this->assertSame(array(
+            array('first_name', 'last_name', 'title', 'begin_date', 'Row', 'Problem'),
+            array('Erika', 'Example', 'Seminar A', '', '3', 'No member is called "Erika Example".')
+        ), $sheet);
     }
 
     /**

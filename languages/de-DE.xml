@@ -88,6 +88,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_CONFIRM">#VAR1# Aktivitäten importieren</string>
   <string name="PLG_REQUIREMENTS_IMPORT_CREDITS_DESC">Eine Punktespalte legt einen Beitrag zu dieser Anforderung an. Die Periodenspalte daneben ist optional; ohne sie wird der Beitrag der Periode gutgeschrieben, in die die Aktivität fällt.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DESC">Aktivitäten und ihre Punkte aus einer CSV- oder Tabellendatei importieren. Es wird nichts gespeichert, bevor Sie die Vorschau gesehen und bestätigt haben. Spalten, deren Überschrift einer der folgenden Namen ist, werden automatisch zugeordnet:</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_DOWNLOAD_PROBLEMS">Zeilen mit Fehlern herunterladen (CSV)</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATES">Zeilen, die es bereits gibt</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATES_CREATE">Als zusätzliche Aktivitäten importieren</string>
   <string name="PLG_REQUIREMENTS_IMPORT_DUPLICATES_HELP">Eine Zeile gilt als bereits importiert, wenn eine vorhandene Aktivität dieser Organisation ihren Quellschlüssel hat. Eine Zeile ohne Quellschlüssel gilt als bereits importiert, wenn dasselbe Mitglied eine Aktivität mit demselben Titel und demselben Anfangsdatum hat. Überspringen ist voreingestellt, aber ob eine wiederholte Zeile eine Korrektur oder eine zweite Teilnahme ist, können nur Sie entscheiden. Beim Aktualisieren ändern sich die zugeordneten Spalten und die in der Zeile eingetragenen Punkte; leere Zellen lassen die vorhandenen Werte unverändert. Die Spalten, an denen die Aktivität erkannt wird, kann eine Aktualisierung nicht ändern: Mitglied und Quellschlüssel bleiben immer gleich, ohne Quellschlüssel auch Titel und Anfangsdatum. Passt eine Zeile zu mehreren vorhandenen Aktivitäten oder zu einer Aktivität eines anderen Mitglieds, wird sie gemeldet statt aktualisiert.</string>
@@ -107,6 +108,7 @@
   <string name="PLG_REQUIREMENTS_IMPORT_PROBLEMS_NOT_FOUND">Kein Mitglied zu diesen Namen oder Werten gefunden (#VAR1#)</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROBLEMS_NOT_FOUND_HINT">Korrigieren Sie den Namen oder Wert in der Datei oder im Profil des Mitglieds. Mitglieder mit ähnlichem Namen werden vorgeschlagen.</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROBLEMS_OTHER">Andere Fehler (#VAR1#)</string>
+  <string name="PLG_REQUIREMENTS_IMPORT_PROBLEM_COLUMN">Problem</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD">Profilfeld</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_COLUMN">Spalte mit dem Profilfeld</string>
   <string name="PLG_REQUIREMENTS_IMPORT_PROFILE_FIELD_HELP">Das Mitglied über ein Profilfeld erkennen, zum Beispiel über die Mitgliedsnummer. Wählen Sie hier das Feld und darunter die Spalte, in der es steht. Eine Spalte mit der Überschrift profile_ und dem internen Namen des Feldes, zum Beispiel profile_membership_number, wird automatisch zugeordnet.</string>

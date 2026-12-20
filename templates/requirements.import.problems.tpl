@@ -33,6 +33,11 @@
         <div class="card-header bg-danger-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span><i class="bi bi-exclamation-octagon-fill text-danger"></i>
                 {$l10n->get('PLG_REQUIREMENTS_IMPORT_PROBLEMS', array($problemCount))}</span>
+            {if $downloadUrl neq ''}
+                <a class="btn btn-sm btn-outline-secondary" href="{$downloadUrl}">
+                    <i class="bi bi-download"></i> {$l10n->get('PLG_REQUIREMENTS_IMPORT_DOWNLOAD_PROBLEMS')}
+                </a>
+            {/if}
         </div>
         <div class="card-body">
             {if $problems.notFound|@count > 0}

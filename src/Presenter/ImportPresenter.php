@@ -389,6 +389,8 @@ class ImportPresenter extends RequirementsPresenter
         $this->assignSmartyVariable('hasErrors', $result['summary']['error'] > 0);
         $this->assignSmartyVariable('hasRows', $result['rows'] !== array());
         $this->assignSmartyVariable('messageNoData', $gL10n->get('SYS_NO_ENTRIES'));
+        $this->assignSmartyVariable('downloadUrl', $result['summary']['error'] > 0
+            ? $this->pageUrl('import.php', array('mode' => 'problems')) : '');
         $this->assignSmartyVariable('activitiesUrl', $this->pageUrl('index.php'));
         $this->assignSmartyVariable('restartUrl', $this->pageUrl('import.php'));
     }

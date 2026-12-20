@@ -472,6 +472,40 @@ final class ImportService
     }
 
     /**
+     * The rows of a report that failed, as a sheet to correct and import again: the heading row
+     * and the cells of each failed row as the file had them, each with the row number in the file
+     * and what went wrong added at the end.
+     *
+     * @param array{rows:array<int,array<string,mixed>>,header?:array<int,string>} $result the report
+     *     of analyse() or import()
+     * @param string $rowHeading the heading of the column with the row number in the file
+     * @param string $problemHeading the heading of the column with what went wrong
+     * @return array<int,array<int,string>> the rows of the sheet, the heading row first
+     */
+    public static function problemSheet(array $result, string $rowHeading, string $problemHeading): array
+    {
+        $failed = array_values(array_filter(
+            $result['rows'],
+            static fn(array $row): bool => ($row['status'] ?? '') === 'error'
+        ));
+        $width = count($result['header'] ?? array());
+        foreach ($failed as $row) {
+            $width = max($width, count($row['cells'] ?? array()));
+        }
+
+        $sheet = array();
+        $pad = static fn(array $cells): array => array_pad(array_map('strval', array_values($cells)), $width, '');
+        $sheet[] = array_merge($pad($result['header'] ?? array()), array($rowHeading, $problemHeading));
+        foreach ($failed as $row) {
+            $sheet[] = array_merge(
+                $pad($row['cells'] ?? array()),
+                array((string) $row['row'], implode(' ', $row['messages']))
+            );
+        }
+        return $sheet;
+    }
+
+    /**
      * Import the rows. Each row is one transaction: the activity and all of its credits land
      * together or not at all, and a row that fails leaves the rows before it standing.
      *
@@ -551,7 +585,9 @@ final class ImportService
         $fileService = new ActivityFileService($this->db);
         $result = array(
             'summary' => array('rows' => 0, 'create' => 0, 'update' => 0, 'skip' => 0, 'error' => 0, 'credits' => 0),
-            'rows' => array()
+            'rows' => array(),
+            // The heading row, which the download of the rows with errors starts with.
+            'header' => $firstRowHeader && isset($rows[0]) ? array_map('strval', $rows[0]) : array()
         );
 
         for ($index = $firstRowHeader ? 1 : 0, $count = count($rows); $index < $count; ++$index) {
@@ -618,6 +654,7 @@ final class ImportService
                 if ($exception instanceof ImportRowException) {
                     $report['problem'] = array('kind' => $exception->getKind()) + $exception->getDetails();
                 }
+                $report['cells'] = array_map('strval', $row);
             }
 
             if ($report['status'] === 'error') {
